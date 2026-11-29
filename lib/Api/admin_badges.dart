@@ -59,6 +59,7 @@ class AdminBadges {
         'test_draft_new',
         'test_draft_updated',
         'request_update',
+        'chat_update', // 💬 trainer sent a chat to the manager
         'feedback_new',
         'feedback_deleted',
       ],

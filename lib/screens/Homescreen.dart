@@ -23,7 +23,7 @@ import 'package:lets_speake_manager/screens/AdminHindiStageMergeScreen.dart';
 import 'package:lets_speake_manager/screens/AdminMaterialScreen.dart';
 import 'package:lets_speake_manager/screens/AdminClubScreen.dart';
 import 'package:lets_speake_manager/screens/AdminStageMessageScreen.dart';
-import 'package:lets_speake_manager/screens/AdminRequestsScreen.dart';
+import 'package:lets_speake_manager/screens/chat/stage_chat.dart'; // 💬 student ↔ trainer ↔ manager chats
 
 import 'package:lets_speake_manager/screens/AdminTeacherAttendanceScreen.dart';
 
@@ -78,6 +78,8 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
   void initState() {
     super.initState();
     AdminBadges.start(); // 🔴 red counts in the menu
+    StageChat.start(); // 💬 chat list refresh
+    AdminLive.on(const ['chat_update'], StageChat.changed, debounce: const Duration(milliseconds: 500));
   }
 
   // ============================================================
@@ -178,11 +180,11 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
       color: Color(0xFF0E7490),
     ),
 
-    // 🙋 STUDENT REQUESTS (student → trainer → manager)
+    // 💬 STUDENT CHATS (student ↔ trainer ↔ manager)
     _AdminModule(
       index: 21,
-      title: 'Student Requests',
-      subtitle: 'Batch change, absent • trainer → manager',
+      title: 'Student Chats',
+      subtitle: 'Student ↔ trainer • waiting for you',
       icon: Icons.forum_rounded,
       color: Color(0xFF7C3AED),
     ),
@@ -437,7 +439,7 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
 
       // 🙋 student → trainer → manager requests
       case 21:
-        return const AdminRequestsScreen();
+        return const StageChatListScreen(side: ChatSide.staff, embedded: true); // 💬 replaces the request list
 
       // 👔 create trainer / manager accounts
       case 22:
