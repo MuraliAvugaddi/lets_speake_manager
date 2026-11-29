@@ -12,6 +12,7 @@ import 'package:socket_io_client/socket_io_client.dart' as IO;
 import 'package:lets_speake_manager/Api/ApiendPoints.dart';
 import 'package:lets_speake_manager/Api/api_headers.dart';
 import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
+import 'package:lets_speake_manager/screens/payment_qr_settings_screen.dart'; // 💳 QR + UPI
 
 class AdminFeeVerificationScreen extends StatefulWidget {
   const AdminFeeVerificationScreen({super.key});
@@ -420,6 +421,34 @@ class _AdminFeeVerificationScreenState
                   style: GoogleFonts.poppins(color: textPrimary, fontSize: isMobile ? 15 : 18, fontWeight: FontWeight.w700, height: 1.05),
                 ),
               ],
+            ),
+          ),
+          // 💳 upload payment QR + UPI ID (online / offline)
+          Padding(
+            padding: const EdgeInsets.only(right: 2),
+            child: Material(
+              color: primarySoft,
+              borderRadius: BorderRadius.circular(11),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(11),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const PaymentQrSettingsScreen()),
+                ),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: isMobile ? 9 : 12, vertical: 7),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.qr_code_2_rounded, color: primary, size: isMobile ? 17 : 19),
+                      const SizedBox(width: 5),
+                      Text(
+                        'QR & UPI',
+                        style: GoogleFonts.poppins(color: primary, fontSize: isMobile ? 11 : 12.5, fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
           Padding(
