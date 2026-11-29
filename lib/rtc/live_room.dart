@@ -289,6 +289,12 @@ class Call {
   /// 🎙 observer who is talking: joined with a "may speak" pass
   bool observerSpeak = false;
 
+  /// 👀 my own listener id in this class (observer_<me>_<random>). Each admin
+  /// phone / laptop has its own, so 3–5 admins can listen to one class together.
+  /// Sent again when re-joining (Speak / mic off) so the server knows it's me.
+  String _myIdentity = '';
+  String get myIdentity => _myIdentity;
+
   /// 🔇 sound of the class on THIS phone only (nobody else is told)
   bool soundOn = true;
 
@@ -427,7 +433,11 @@ class Call {
 
       final data = await _post(
         observer ? '/rtc/observe-token' : '/rtc/room-token',
-        {'room': id, if (observer) 'speak': observerSpeak},
+        {
+          'room': id,
+          if (observer) 'speak': observerSpeak,
+          if (observer && _myIdentity.isNotEmpty) 'identity': _myIdentity,
+        },
       );
       final url = (data['url'] ?? '').toString();
       final token = (data['token'] ?? '').toString();
@@ -491,6 +501,7 @@ class Call {
       room.addListener(_scheduleEmit);
 
       await room.connect(url, token, connectOptions: const lk.ConnectOptions(autoSubscribe: true));
+      _myIdentity = room.localParticipant?.identity ?? _myIdentity;
       if (kIsWeb) {
         _webUnlockOnTap();
         _webStartAudio(room);

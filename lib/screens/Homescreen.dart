@@ -21,6 +21,7 @@ import 'package:lets_speake_manager/screens/AdminFeesManageScreen.dart';
 import 'package:lets_speake_manager/screens/AdminSectionMergeScreen.dart';
 import 'package:lets_speake_manager/screens/AdminHindiStageMergeScreen.dart';
 import 'package:lets_speake_manager/screens/AdminMaterialScreen.dart';
+import 'package:lets_speake_manager/screens/AdminClubScreen.dart';
 import 'package:lets_speake_manager/screens/AdminStageMessageScreen.dart';
 import 'package:lets_speake_manager/screens/AdminRequestsScreen.dart';
 
@@ -114,6 +115,15 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
       subtitle: 'Teacher attendance monitor',
       icon: Icons.co_present_rounded,
       color: teal,
+    ),
+
+    // 🗣 speaking clubs (5 English + 5 Hindi)
+    _AdminModule(
+      index: 23,
+      title: 'Speaking Clubs',
+      subtitle: 'Members, live status & attendance',
+      icon: Icons.forum_rounded,
+      color: success,
     ),
 
     _AdminModule(
@@ -282,7 +292,7 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
   // ============================================================
 
   static const int pageCount =
-      23; // 22 = Staff Accounts, 21 = Student Requests, 20 = Stage Messages, 19 = Study Material, 12 = App Update, 13 = Converted Students, 14 = Trainer Tests, 15 = Dropouts, 16 = Watch Live Classes, 17 = Promote Students, 18 = Hindi Stage Merge
+      24; // 23 = Speaking Clubs, 22 = Staff Accounts, 21 = Student Requests, 20 = Stage Messages, 19 = Study Material, 12 = App Update, 13 = Converted Students, 14 = Trainer Tests, 15 = Dropouts, 16 = Watch Live Classes, 17 = Promote Students, 18 = Hindi Stage Merge
 
   final List<Widget?> _pages = List<Widget?>.filled(pageCount, null);
 
@@ -432,6 +442,10 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
       // 👔 create trainer / manager accounts
       case 22:
         return const RegisterAccountScreen();
+
+      // 🗣 speaking clubs — live status + club attendance
+      case 23:
+        return const AdminClubScreen();
 
       default:
         return const SizedBox.shrink();

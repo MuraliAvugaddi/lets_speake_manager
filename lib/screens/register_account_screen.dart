@@ -42,6 +42,8 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
   String selectedLanguage = "English";
   String selectedStage = "stage1";
   String selectedSection = "A";
+  // "class" = normal batch trainer, "club" = 🗣 speaking-club trainer
+  String selectedTrainerType = "class";
 
   bool isLoading = false;
   bool isFetchingStaff = true;
@@ -130,13 +132,15 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
 
     final bool isManager = selectedRole == "manager";
     // Existing business rule: Hindi is online-only and has no section.
-    final String finalMode = (!isManager && selectedLanguage == "Hindi")
+    final bool isClub = !isManager && selectedTrainerType == "club";
+    final String finalMode = (!isManager && (selectedLanguage == "Hindi" || isClub))
         ? "online"
         : selectedMode;
-    final String finalSection =
-        (!isManager && finalMode == "online" && selectedLanguage == "English")
-        ? selectedSection
-        : "None";
+    final String finalSection = isClub
+        ? "Club"
+        : (!isManager && finalMode == "online" && selectedLanguage == "English")
+            ? selectedSection
+            : "None";
     final String digits = phone.replaceAll(RegExp(r'\D'), '');
     final String phone10 = digits.length > 10 ? digits.substring(digits.length - 10) : digits;
     if (phone10.length != 10) {
@@ -195,7 +199,11 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
       if (response.statusCode == 201 || response.statusCode == 200) {
         _message(
           "Account created",
-          "${selectedRole == "teacher" ? "Trainer" : "Manager"} account registered successfully.",
+          selectedRole == "teacher"
+              ? (isClub
+                  ? "Club trainer account registered for $selectedLanguage ${selectedStage.replaceAll('stage', 'Stage ')} club."
+                  : "Trainer account registered successfully.")
+              : "Manager account registered successfully.",
         );
 
         nameController.clear();
@@ -209,6 +217,7 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
             selectedLanguage = "English";
             selectedStage = "stage1";
             selectedSection = "A";
+            selectedTrainerType = "class";
           });
         }
 
@@ -479,8 +488,9 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
 
   Widget _registrationPanel() {
     final isHindi = selectedLanguage == "Hindi";
+    final isClub = selectedTrainerType == "club";
     final isEnglishOnline =
-        selectedLanguage == "English" && selectedMode == "online";
+        !isClub && selectedLanguage == "English" && selectedMode == "online";
 
     return _card(
       child: Column(
@@ -577,6 +587,24 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
           _sectionDivider("Teaching assignment"),
           const SizedBox(height: 11),
           _dropdown(
+            label: "Trainer type",
+            value: selectedTrainerType,
+            icon: isClub ? Icons.forum_rounded : Icons.co_present_outlined,
+            items: const ["class", "club"],
+            display: (v) => v == "club" ? "Club trainer (speaking club)" : "Class trainer (batch)",
+            onChanged: (value) {
+              if (value == null) return;
+              setState(() {
+                selectedTrainerType = value;
+                if (value == "club") {
+                  selectedMode = "online";
+                  if (!allStages.take(5).contains(selectedStage)) selectedStage = "stage1";
+                }
+              });
+            },
+          ),
+          const SizedBox(height: 9),
+          _dropdown(
             label: "Language",
             value: selectedLanguage,
             icon: Icons.translate_rounded,
@@ -595,7 +623,7 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
               });
             },
           ),
-          if (!isHindi) ...[
+          if (!isHindi && !isClub) ...[
             const SizedBox(height: 9),
             _dropdown(
               label: "Mode",
@@ -619,7 +647,7 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
             label: "Stage",
             value: selectedStage,
             icon: Icons.layers_outlined,
-            items: allStages,
+            items: isClub ? allStages.take(5).toList() : allStages, // 🗣 clubs: Stage 1–5
             display: (v) => v.toUpperCase(),
             onChanged: (value) {
               if (value != null) setState(() => selectedStage = value);
@@ -638,7 +666,16 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
               },
             ),
           ],
-          if (isHindi)
+          if (isClub)
+            Padding(
+              padding: const EdgeInsets.only(top: 9),
+              child: _info(
+                Icons.forum_rounded,
+                "Runs the $selectedLanguage Club ${selectedStage.replaceAll('stage', 'Stage ')}. Only students given club access (by their trainer or the admin) can join — any section, online or offline. The club opens only when this trainer goes live, in club hours.",
+                teal,
+              ),
+            )
+          else if (isHindi)
             Padding(
               padding: const EdgeInsets.only(top: 9),
               child: _info(
@@ -862,6 +899,7 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
     String mode = (staff['mode'] ?? 'online').toString().toLowerCase();
     String stage = (staff['teacherStage'] ?? 'stage1').toString();
     String section = (staff['teacherSection'] ?? 'A').toString();
+    String trainerType = section.toLowerCase() == 'club' ? 'club' : 'class';
     if (!['English', 'Hindi'].contains(language)) language = 'English';
     if (!['online', 'offline'].contains(mode)) mode = 'online';
     if (!allStages.contains(stage)) stage = 'stage1';
@@ -906,7 +944,8 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) => StatefulBuilder(
         builder: (ctx, setSheet) {
-          final bool showSection = !isManager && language == 'English' && mode == 'online';
+          final bool club = trainerType == 'club';
+          final bool showSection = !isManager && !club && language == 'English' && mode == 'online';
 
           Future<void> save() async {
             final name = nameC.text.trim();
@@ -926,9 +965,9 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
                 if (pass.isNotEmpty) 'password': pass,
                 if (!isManager) ...{
                   'language': language,
-                  'mode': language == 'Hindi' ? 'online' : mode,
+                  'mode': (language == 'Hindi' || club) ? 'online' : mode,
                   'teacherStage': stage,
-                  'teacherSection': showSection ? section : 'None',
+                  'teacherSection': club ? 'Club' : (showSection ? section : 'None'),
                 },
               };
               final res = await http
@@ -1016,13 +1055,24 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
                       ),
                       if (!isManager) ...[
                         const SizedBox(height: 14),
+                        Text('Trainer type', style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: textColor)),
+                        const SizedBox(height: 6),
+                        pills(const ['class', 'club'], trainerType, (e) => e == 'club' ? '🗣 Club trainer' : 'Class trainer',
+                            (v) => setSheet(() {
+                                  trainerType = v;
+                                  if (v == 'club') {
+                                    mode = 'online';
+                                    if (!allStages.take(5).contains(stage)) stage = 'stage1';
+                                  }
+                                })),
+                        const SizedBox(height: 12),
                         Text('Language', style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: textColor)),
                         const SizedBox(height: 6),
                         pills(const ['English', 'Hindi'], language, (e) => e, (v) => setSheet(() {
                               language = v;
                               if (v == 'Hindi') mode = 'online';
                             })),
-                        if (language == 'English') ...[
+                        if (language == 'English' && !club) ...[
                           const SizedBox(height: 12),
                           Text('Class type', style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: textColor)),
                           const SizedBox(height: 6),
@@ -1032,13 +1082,21 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
                         const SizedBox(height: 12),
                         Text('Stage', style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: textColor)),
                         const SizedBox(height: 6),
-                        pills(allStages, stage, (e) => e.replaceAll('stage', 'Stage '), (v) => setSheet(() => stage = v)),
+                        pills(club ? allStages.take(5).toList() : allStages, stage, (e) => e.replaceAll('stage', 'Stage '),
+                            (v) => setSheet(() => stage = v)),
                         if (showSection) ...[
                           const SizedBox(height: 12),
                           Text('Section', style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: textColor)),
                           const SizedBox(height: 6),
                           pills(allSections.where((e) => e != 'None').toList(), section == 'None' ? 'A' : section, (e) => e,
                               (v) => setSheet(() => section = v)),
+                        ],
+                        if (club) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            'Runs the $language Club ${stage.replaceAll('stage', 'Stage ')} (clubs are Stage 1–5). Joins only in club hours.',
+                            style: GoogleFonts.poppins(fontSize: 11, color: secondaryText, height: 1.4),
+                          ),
                         ],
                       ],
                       if (err != null) ...[
@@ -1150,7 +1208,9 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
                           mode.toLowerCase() == "online" ? teal : warning,
                         ),
                         _badge(stage.toUpperCase(), secondaryText),
-                        if (section.toLowerCase() != "none")
+                        if (section.toLowerCase() == "club")
+                          _badge("CLUB", success)
+                        else if (section.toLowerCase() != "none")
                           _badge("SEC $section", blue),
                       ],
                     ),

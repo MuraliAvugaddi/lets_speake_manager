@@ -47,6 +47,20 @@ class _AdminMaterialScreenState extends State<AdminMaterialScreen> {
 
   String language = 'English';
   String stage = 'stage1';
+  int month = 1; // only for month-wise stages (English Stage 5 / 6 / 7)
+
+  /// 📅 months per stage — the server sends this ("months"), these are the
+  /// same defaults until it answers.
+  Map<String, Map<String, int>> monthsMap = {
+    'English': {'stage5': 3, 'stage6': 3, 'stage7': 2},
+    'Hindi': {},
+  };
+
+  int get monthCount => monthsMap[language]?[stage] ?? 0;
+  bool get monthly => monthCount > 0;
+  int get maxDay => monthly ? 31 : 60;
+  String dayName(num day, [num? m]) =>
+      monthly ? 'Month ${m ?? month} • Day $day' : 'Day $day';
 
   bool loading = false;
   bool uploading = false;
@@ -79,9 +93,23 @@ class _AdminMaterialScreenState extends State<AdminMaterialScreen> {
   // ============================================================
   List<Map<String, dynamic>> get current =>
       all
-          .where((m) => m['language'] == language && m['stage'] == stage)
+          .where((m) =>
+              m['language'] == language &&
+              m['stage'] == stage &&
+              (monthly ? _monthOf(m) == month : _monthOf(m) == 0))
           .toList()
         ..sort((a, b) => (a['day'] as num).compareTo(b['day'] as num));
+
+  int _monthOf(Map m) => int.tryParse('${m['month'] ?? 0}') ?? 0;
+
+  /// after changing language / stage: keep the month inside the range
+  void _fixMonth() {
+    if (!monthly) {
+      month = 1;
+    } else if (month < 1 || month > monthCount) {
+      month = 1;
+    }
+  }
 
   int get _nextDay {
     final days = current.map((m) => (m['day'] as num).toInt()).toSet();
@@ -111,7 +139,20 @@ class _AdminMaterialScreenState extends State<AdminMaterialScreen> {
       if (!mounted) return;
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
+        final mm = data is Map ? data['months'] : null;
+        if (mm is Map) {
+          final next = <String, Map<String, int>>{};
+          mm.forEach((lang, stages) {
+            if (stages is Map) {
+              next['$lang'] = {
+                for (final e in stages.entries) '${e.key}': int.tryParse('${e.value}') ?? 0,
+              };
+            }
+          });
+          if (next.isNotEmpty) monthsMap = next;
+        }
         setState(() {
+          _fixMonth();
           all = (data['materials'] as List? ?? [])
               .whereType<Map>()
               .map((m) => Map<String, dynamic>.from(m))
@@ -197,8 +238,8 @@ class _AdminMaterialScreenState extends State<AdminMaterialScreen> {
 
   Future<void> _upload() async {
     final day = int.tryParse(dayCtrl.text.trim()) ?? 0;
-    if (day < 1 || day > 60) {
-      _snack('Day number', 'Enter the day number (1 to 60).', warningColor);
+    if (day < 1 || day > maxDay) {
+      _snack('Day number', 'Enter the day number (1 to $maxDay).', warningColor);
       return;
     }
     final file = picked;
@@ -209,8 +250,8 @@ class _AdminMaterialScreenState extends State<AdminMaterialScreen> {
     final old = _existing(day);
     if (old != null) {
       final ok = await _confirm(
-        'Replace Day $day?',
-        'Day $day "${old['title']}" is already uploaded. Students will get the new PDF and their old copy is removed.',
+        'Replace ${dayName(day)}?',
+        '${dayName(day)} "${old['title']}" is already uploaded. Students will get the new PDF and their old copy is removed.',
         'Replace',
       );
       if (!ok) return;
@@ -226,6 +267,7 @@ class _AdminMaterialScreenState extends State<AdminMaterialScreen> {
       req.fields['language'] = language;
       req.fields['stage'] = stage;
       req.fields['day'] = '$day';
+      if (monthly) req.fields['month'] = '$month';
       req.fields['title'] = titleCtrl.text.trim();
       req.fields['subtitle'] = subtitleCtrl.text.trim();
       req.files.add(
@@ -263,7 +305,7 @@ class _AdminMaterialScreenState extends State<AdminMaterialScreen> {
 
   Future<void> _delete(Map<String, dynamic> m) async {
     final ok = await _confirm(
-      'Delete Day ${m['day']}?',
+      'Delete ${dayName(m['day'] as num, _monthOf(m))}?',
       'The PDF is removed from students\' phones. If the app has its own copy of this day, students see that again.',
       'Delete',
     );
@@ -276,7 +318,7 @@ class _AdminMaterialScreenState extends State<AdminMaterialScreen> {
         headers: ApiHeaders.auth(),
       );
       if (res.statusCode == 200) {
-        _snack('Deleted', 'Day ${m['day']} removed.', primary);
+        _snack('Deleted', '${dayName(m['day'] as num, _monthOf(m))} removed.', primary);
         await _load(silent: true);
       } else {
         _snack(
@@ -298,6 +340,7 @@ class _AdminMaterialScreenState extends State<AdminMaterialScreen> {
 
   void _replace(Map<String, dynamic> m) {
     setState(() {
+      if (monthly && _monthOf(m) > 0) month = _monthOf(m);
       dayCtrl.text = '${m['day']}';
       titleCtrl.text = '${m['title'] ?? ''}';
       subtitleCtrl.text = '${m['subtitle'] ?? ''}';
@@ -317,7 +360,7 @@ class _AdminMaterialScreenState extends State<AdminMaterialScreen> {
         surfaceTintColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text(
-          'Edit Day ${m['day']}',
+          'Edit ${dayName(m['day'] as num, _monthOf(m))}',
           style: GoogleFonts.poppins(
             fontSize: 16,
             fontWeight: FontWeight.w700,
@@ -389,7 +432,7 @@ class _AdminMaterialScreenState extends State<AdminMaterialScreen> {
       if (res.statusCode == 200) {
         _snack(
           'Saved',
-          'Day ${m['day']} updated on students\' phones.',
+          '${dayName(m['day'] as num, _monthOf(m))} updated on students\' phones.',
           successColor,
         );
         await _load(silent: true);
@@ -681,6 +724,7 @@ class _AdminMaterialScreenState extends State<AdminMaterialScreen> {
                   ),
                   onSelected: (_) => setState(() {
                     language = l;
+                    _fixMonth();
                     picked = null;
                     titleCtrl.clear();
                     dayCtrl.text = '$_nextDay';
@@ -713,6 +757,7 @@ class _AdminMaterialScreenState extends State<AdminMaterialScreen> {
                 ),
                 onSelected: (_) => setState(() {
                   stage = st;
+                  _fixMonth();
                   picked = null;
                   titleCtrl.clear();
                   dayCtrl.text = '$_nextDay';
@@ -720,6 +765,56 @@ class _AdminMaterialScreenState extends State<AdminMaterialScreen> {
               );
             }),
           ),
+          if (monthly) ...[
+            const SizedBox(height: 14),
+            Text(
+              'Month (Stage ${stage.replaceAll('stage', '')} has $monthCount months)',
+              style: GoogleFonts.poppins(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: textPrimary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: List.generate(monthCount, (i) {
+                final mo = i + 1;
+                final sel = month == mo;
+                final n = all
+                    .where((m) =>
+                        m['language'] == language &&
+                        m['stage'] == stage &&
+                        _monthOf(m) == mo)
+                    .length;
+                return ChoiceChip(
+                  avatar: Icon(
+                    Icons.calendar_month_rounded,
+                    size: 16,
+                    color: sel ? Colors.white : langColor,
+                  ),
+                  label: Text(n > 0 ? 'Month $mo • $n' : 'Month $mo'),
+                  selected: sel,
+                  showCheckmark: false,
+                  selectedColor: langColor,
+                  backgroundColor: Colors.white,
+                  side: BorderSide(color: sel ? langColor : borderColor),
+                  labelStyle: GoogleFonts.poppins(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: sel ? Colors.white : textPrimary,
+                  ),
+                  onSelected: (_) => setState(() {
+                    month = mo;
+                    picked = null;
+                    titleCtrl.clear();
+                    dayCtrl.text = '$_nextDay';
+                  }),
+                );
+              }),
+            ),
+          ],
         ],
       ),
     );
@@ -733,7 +828,7 @@ class _AdminMaterialScreenState extends State<AdminMaterialScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Upload a day',
+            monthly ? 'Upload a day • Month $month' : 'Upload a day',
             style: GoogleFonts.poppins(
               fontSize: 14,
               fontWeight: FontWeight.w700,
@@ -781,7 +876,7 @@ class _AdminMaterialScreenState extends State<AdminMaterialScreen> {
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
-                'Day $day is already uploaded → this will UPDATE it.',
+                '${dayName(day)} is already uploaded → this will UPDATE it.',
                 style: GoogleFonts.poppins(
                   fontSize: 11,
                   color: warningColor,
@@ -867,7 +962,7 @@ class _AdminMaterialScreenState extends State<AdminMaterialScreen> {
               label: Text(
                 uploading
                     ? 'Uploading… please wait'
-                    : (replacing ? 'Update Day $day' : 'Upload'),
+                    : (replacing ? 'Update ${dayName(day)}' : 'Upload'),
                 style: GoogleFonts.poppins(
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
@@ -927,7 +1022,7 @@ class _AdminMaterialScreenState extends State<AdminMaterialScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Nothing uploaded for this stage yet',
+              monthly ? 'Nothing uploaded for Month $month yet' : 'Nothing uploaded for this stage yet',
               style: GoogleFonts.poppins(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w700,

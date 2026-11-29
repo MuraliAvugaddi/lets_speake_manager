@@ -13,6 +13,7 @@ import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
 import 'package:lets_speake_manager/screens/AttendanceReportScreen.dart';
 import 'package:lets_speake_manager/screens/AdminModeChangesScreen.dart';
 import 'package:lets_speake_manager/screens/AdminDropoutsScreen.dart';
+import 'package:lets_speake_manager/screens/club_access_sheet.dart';
 import 'package:socket_io_client/socket_io_client.dart' as IO;
 
 /// Student Control — mode, course access, per-stage section + timing.
@@ -152,10 +153,22 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
     return n.isEmpty ? 'this student' : n.split(' ').first;
   }
 
+  // 🗣 clubs this student may join (given by a trainer / admin)
+  List<ClubAccessInfo> _clubAccess = [];
+
+  Future<void> _loadClubAccess() async {
+    final id = _userId;
+    final list = await loadClubAccess(id);
+    if (!mounted || id != _userId) return;
+    setState(() => _clubAccess = list);
+  }
+
   void _initializeUserData() {
     _user = _copy(widget.user);
     _pendingRemote = null;
     _readFrom(_user);
+    _clubAccess = [];
+    _loadClubAccess();
     // open the Hindi tab when the student only learns Hindi
     // (or is new, has no stages yet and chose Hindi at sign-up)
     showHindi =
@@ -2158,8 +2171,12 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
     final initial = _studentName.trim().isNotEmpty
         ? _studentName.trim()[0].toUpperCase()
         : 'S';
-    final phone = (_user['phone'] ?? widget.user['phone'] ?? 'No phone')
-        .toString();
+    // 🌍 student from another country → show the real number (+971 50…)
+    final cc = (_user['countryCode'] ?? widget.user['countryCode'] ?? '91').toString();
+    final national = (_user['phoneNational'] ?? widget.user['phoneNational'] ?? '').toString();
+    final phone = (cc.isNotEmpty && cc != '91' && national.isNotEmpty)
+        ? '+$cc $national'
+        : (_user['phone'] ?? widget.user['phone'] ?? 'No phone').toString();
     final isPaid = selectedFeeStatus == 'paid';
     final enCount = stageKeys.where((k) => englishAccess[k] == true).length;
     final hiCount = stageKeys.where((k) => hindiAccess[k] == true).length;
@@ -2445,6 +2462,10 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
 
           // ---- 🚪 dropout ----
           _dropoutRow(),
+          const SizedBox(height: 10),
+
+          // ---- 🗣 club access ----
+          _clubRow(),
           const SizedBox(height: 12),
 
           // ---- section (online only) ----
@@ -2509,6 +2530,36 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
         final u = await showModeChangeSheet(context, _user);
         if (u != null) _afterModeChange(u);
       },
+    );
+  }
+
+  Widget _clubRow() {
+    final langs = <String>[
+      if (_anyOn(englishAccess) || _anyOn(englishDone)) 'English',
+      if (_anyOn(hindiAccess) || _anyOn(hindiDone)) 'Hindi',
+    ];
+    final has = _clubAccess.isNotEmpty;
+    return _infoRow(
+      icon: Icons.forum_rounded,
+      color: has ? const Color(0xFF12B76A) : blue,
+      title: has
+          ? _clubAccess.map((c) => c.title).join(' • ')
+          : 'No club access',
+      subtitle: has
+          ? 'Can see & join this club${_clubAccess.length > 1 ? 's' : ''}. Tap to change or remove.'
+          : 'Needs more speaking practice? Give access to a club (Stage 1–5).',
+      action: has ? 'Change' : 'Give access',
+      onTap: _user['isDropout'] == true
+          ? null
+          : () async {
+              final changed = await showClubAccessSheet(
+                context,
+                userId: _userId,
+                name: _studentName,
+                languages: langs.isEmpty ? const ['English', 'Hindi'] : langs,
+              );
+              if (changed) _loadClubAccess();
+            },
     );
   }
 

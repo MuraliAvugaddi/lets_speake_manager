@@ -412,7 +412,13 @@ class _ObserveClassScreenState extends State<_ObserveClassScreen> {
     try {
       final people = await c.roomCheck();
       if (!mounted) return;
-      final me = people.where((p) => (p['identity'] ?? '').toString().startsWith('observer_')).toList();
+      // 👀 several admins may be listening → find MY listener id
+      final myId = c.myIdentity;
+      final me = people
+          .where((p) => myId.isNotEmpty
+              ? (p['identity'] ?? '').toString() == myId
+              : (p['identity'] ?? '').toString().startsWith('observer_'))
+          .toList();
       final mine = me.isEmpty ? null : me.first;
       final sending = mine != null && ((mine['audio'] as List?) ?? []).any((a) => a is Map && a['muted'] != true);
       final others = people.where((p) => !(p['identity'] ?? '').toString().startsWith('observer_')).length;
