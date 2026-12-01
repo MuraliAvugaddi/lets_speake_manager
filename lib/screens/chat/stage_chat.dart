@@ -174,6 +174,41 @@ class StageChat {
     }
   }
 
+  /// ✉️ students I may write to first (trainer: my class only; staff: everyone)
+  static Future<List<Map<String, dynamic>>> people({
+    String q = '',
+    bool notJoined = false,
+    String language = '',
+  }) async {
+    final query = {
+      if (q.isNotEmpty) 'q': q,
+      if (notJoined) 'notJoined': '1',
+      if (language.isNotEmpty) 'language': language,
+      '_t': '${DateTime.now().millisecondsSinceEpoch}',
+    };
+    final d = await _get('/people?${Uri(queryParameters: query).query}');
+    final list = (d?['students'] as List?) ?? const [];
+    return list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+  }
+
+  /// ✉️ open (or create) the student's chat for that class → chat id
+  static Future<String> startChat(Map<String, dynamic> p) async {
+    final r = await http
+        .post(
+          Uri.parse('$_base/start'),
+          headers: ApiHeaders.json(),
+          body: jsonEncode({
+            'studentId': p['studentId'],
+            'language': p['language'],
+            'stage': p['stage'],
+          }),
+        )
+        .timeout(const Duration(seconds: 20));
+    if (r.statusCode != 200) throw _err(r, 'Could not open the chat');
+    final d = jsonDecode(r.body);
+    return '${d['chat']['id']}';
+  }
+
   static Future<Map<String, dynamic>?> list(
     ChatSide side, {
     Map<String, String> query = const {},
@@ -348,6 +383,77 @@ class _StageChatListScreenState extends State<StageChatListScreen> {
     }
   }
 
+  Widget _newChatButton(BuildContext context) => Material(
+    color: _C.navy,
+    borderRadius: BorderRadius.circular(16),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: () async {
+        final res = await showModalBottomSheet<Map<String, String>>(
+          context: context,
+          isScrollControlled: true,
+          backgroundColor: Colors.transparent,
+          builder: (_) => StageChatNewSheet(side: widget.side),
+        );
+        if (res == null || !mounted) return;
+        await Get.to(
+          () => StageChatScreen(
+            id: res['id']!,
+            side: widget.side,
+            draft: res['draft'] ?? '',
+          ),
+        );
+        _load(quiet: true);
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(.16),
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: const Icon(
+                Icons.edit_square,
+                color: Colors.white,
+                size: 19,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Message a student',
+                    style: GoogleFonts.poppins(
+                      color: Colors.white,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    widget.side == ChatSide.teacher
+                        ? 'Didn\'t join today? Ask them why.'
+                        : 'Write to any student first.',
+                    style: GoogleFonts.poppins(
+                      color: Colors.white.withOpacity(.8),
+                      fontSize: 10.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: Colors.white),
+          ],
+        ),
+      ),
+    ),
+  );
+
   void _open(Map<String, dynamic> c) {
     Get.to(
       () => StageChatScreen(id: '${c['id']}', side: widget.side),
@@ -378,6 +484,11 @@ class _StageChatListScreenState extends State<StageChatListScreen> {
                 children: [
                   _hint(context),
                   const SizedBox(height: 12),
+                  // ✉️ trainer / manager writes first
+                  if (widget.side != ChatSide.student && !_showOld) ...[
+                    _newChatButton(context),
+                    const SizedBox(height: 12),
+                  ],
                   if (widget.side == ChatSide.staff) ...[
                     _staffFilters(context),
                     const SizedBox(height: 12),
@@ -930,7 +1041,13 @@ class _StageChatListScreenState extends State<StageChatListScreen> {
 class StageChatScreen extends StatefulWidget {
   final String id;
   final ChatSide side;
-  const StageChatScreen({super.key, required this.id, required this.side});
+  final String draft; // ✉️ ready-made first message (staff can edit it)
+  const StageChatScreen({
+    super.key,
+    required this.id,
+    required this.side,
+    this.draft = '',
+  });
 
   @override
   State<StageChatScreen> createState() => _StageChatScreenState();
@@ -955,6 +1072,7 @@ class _StageChatScreenState extends State<StageChatScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.draft.isNotEmpty) _input.text = widget.draft;
     _load(scrollDown: true);
     _w = ever(StageChat.tick, (_) => _load(quiet: true));
     _poll = Timer.periodic(
@@ -1883,3 +2001,374 @@ Widget _timingPill(BuildContext context, String timing) => Container(
     ],
   ),
 );
+
+
+// =====================================================================
+// ✉️ PICK A STUDENT  (trainer: own class • manager/admin: everyone)
+// =====================================================================
+class StageChatNewSheet extends StatefulWidget {
+  final ChatSide side;
+  const StageChatNewSheet({super.key, required this.side});
+
+  @override
+  State<StageChatNewSheet> createState() => _StageChatNewSheetState();
+}
+
+class _StageChatNewSheetState extends State<StageChatNewSheet> {
+  final _q = TextEditingController();
+  Timer? _debounce;
+  List<Map<String, dynamic>> _list = [];
+  bool _loading = true;
+  bool _notJoined = false;
+  String _lang = '';
+  String _error = '';
+  String _opening = '';
+
+  static const _askWhy =
+      "Hi, you didn't join today's class. Is everything OK? Please tell me the reason.";
+
+  bool get _staff => widget.side == ChatSide.staff;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _q.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = '';
+    });
+    try {
+      final l = await StageChat.people(
+        q: _q.text.trim(),
+        notJoined: _notJoined,
+        language: _lang,
+      );
+      if (!mounted) return;
+      setState(() {
+        _list = l;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = '$e';
+      });
+    }
+  }
+
+  Future<void> _pick(Map<String, dynamic> p) async {
+    if (_opening.isNotEmpty) return;
+    final key = '${p['studentId']}${p['stage']}${p['language']}';
+    setState(() => _opening = key);
+    try {
+      final id = (p['chatId'] ?? '').toString().isNotEmpty
+          ? '${p['chatId']}'
+          : await StageChat.startChat(p);
+      if (!mounted) return;
+      Navigator.pop(context, {
+        'id': id,
+        // not joined today → a ready "why?" message (they can edit it)
+        'draft': p['joinedToday'] == true ? '' : _askWhy,
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _opening = '');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$e'), backgroundColor: _C.red),
+      );
+    }
+  }
+
+  Widget _chip(String label, bool on, VoidCallback tap, {Color? color}) {
+    final c = color ?? _C.navy;
+    return Padding(
+      padding: const EdgeInsets.only(right: 7),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: tap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            color: on ? c : _C.soft(context),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: on ? c : _C.border(context)),
+          ),
+          child: Text(
+            label,
+            style: GoogleFonts.poppins(
+              color: on ? Colors.white : _C.text(context),
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = MediaQuery.of(context).size.height;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: Container(
+        height: h * .82,
+        decoration: BoxDecoration(
+          color: _C.surface(context),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: Column(
+          children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 42,
+              height: 4,
+              decoration: BoxDecoration(
+                color: _C.border(context),
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Message a student',
+                          style: GoogleFonts.poppins(
+                            color: _C.text(context),
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          _staff
+                              ? 'Search any student by name or phone'
+                              : 'Students of your class',
+                          style: GoogleFonts.poppins(
+                            color: _C.muted(context),
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: Icon(Icons.close_rounded, color: _C.muted(context)),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+              child: TextField(
+                controller: _q,
+                onChanged: (_) {
+                  _debounce?.cancel();
+                  _debounce = Timer(const Duration(milliseconds: 400), _load);
+                },
+                style: GoogleFonts.poppins(fontSize: 13.5, color: _C.text(context)),
+                decoration: InputDecoration(
+                  hintText: _staff ? 'Name or phone…' : 'Student name…',
+                  hintStyle: GoogleFonts.poppins(fontSize: 13, color: _C.muted(context)),
+                  prefixIcon: Icon(Icons.search_rounded, color: _C.muted(context)),
+                  filled: true,
+                  fillColor: _C.soft(context),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(color: _C.border(context)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(color: _C.border(context)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: const BorderSide(color: _C.navy, width: 1.5),
+                  ),
+                ),
+              ),
+            ),
+            SizedBox(
+              height: 36,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                children: [
+                  _chip('All', !_notJoined, () {
+                    setState(() => _notJoined = false);
+                    _load();
+                  }),
+                  _chip('Not joined today', _notJoined, () {
+                    setState(() => _notJoined = true);
+                    _load();
+                  }, color: _C.red),
+                  if (_staff) ...[
+                    const SizedBox(width: 8),
+                    for (final l in const ['', 'English', 'Hindi'])
+                      _chip(l.isEmpty ? 'Both languages' : l, _lang == l, () {
+                        setState(() => _lang = l);
+                        _load();
+                      }, color: _C.purple),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator(color: _C.navy))
+                  : _error.isNotEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          _error,
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.poppins(color: _C.muted(context)),
+                        ),
+                      ),
+                    )
+                  : _list.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          _notJoined
+                              ? 'Everyone joined today 🎉'
+                              : 'No students found.',
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.poppins(color: _C.muted(context)),
+                        ),
+                      ),
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                      itemCount: _list.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (_, i) => _row(_list[i]),
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _row(Map<String, dynamic> p) {
+    final name = '${p['name'] ?? 'Student'}';
+    final joined = p['joinedToday'] == true;
+    final timing = _shortTiming(p['batchTime']);
+    final phone = '${p['phone'] ?? ''}';
+    final busy = _opening == '${p['studentId']}${p['stage']}${p['language']}';
+    return Material(
+      color: _C.soft(context),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => _pick(p),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 11, 10, 11),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: _C.border(context)),
+          ),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 20,
+                backgroundColor: _C.teal.withOpacity(.18),
+                child: Text(
+                  name.isNotEmpty ? name[0].toUpperCase() : 'S',
+                  style: GoogleFonts.poppins(
+                    color: _C.navy,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.poppins(
+                        color: _C.text(context),
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      '${p['classLabel'] ?? ''}${_staff && phone.isNotEmpty ? ' • $phone' : ''}',
+                      softWrap: true,
+                      style: GoogleFonts.poppins(
+                        color: _C.muted(context),
+                        fontSize: 10,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        if (timing.isNotEmpty) _timingPill(context, timing),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: (joined ? _C.green : _C.red).withOpacity(.12),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            joined ? 'Joined today' : 'Not joined today',
+                            style: GoogleFonts.poppins(
+                              color: joined ? _C.green : _C.red,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              busy
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: _C.navy),
+                    )
+                  : Icon(
+                      (p['chatId'] ?? '').toString().isNotEmpty
+                          ? Icons.forum_rounded
+                          : Icons.send_rounded,
+                      color: _C.navy,
+                      size: 20,
+                    ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
