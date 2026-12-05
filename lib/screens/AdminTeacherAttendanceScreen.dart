@@ -14,6 +14,7 @@ import 'package:lets_speake_manager/screens/AttendanceReportScreen.dart';
 import 'package:lets_speake_manager/screens/AdminHolidayScreen.dart';
 import 'package:lets_speake_manager/screens/LeaderboardScreen.dart';
 import 'package:lets_speake_manager/screens/register_account_screen.dart';
+import 'package:url_launcher/url_launcher.dart'; // 📞 call a trainer
 
 class AdminTeacherAttendanceScreen extends StatefulWidget {
   const AdminTeacherAttendanceScreen({super.key});
@@ -129,32 +130,46 @@ class _AdminTeacherAttendanceScreenState
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         final List trainers = data['trainers'] ?? [];
-        final List<Map<String, dynamic>> tempList = trainers.whereType<Map>().map((t) {
-          final m = Map<String, dynamic>.from(t);
-          return <String, dynamic>{
-            "teacherId": (m['_id'] ?? '').toString(),
-            "teacherName": m['name'] ?? "Unknown Teacher",
-            "teacherPhone": m['phone'] ?? "No Phone",
-            "mode": (m['mode'] ?? 'online').toString().toLowerCase(),
-            "status": (m['status'] ?? 'Absent').toString(),
-            "morning": m['morning'] is Map ? Map<String, dynamic>.from(m['morning']) : <String, dynamic>{},
-            "afternoon": m['afternoon'] is Map ? Map<String, dynamic>.from(m['afternoon']) : <String, dynamic>{},
-            "shiftsAttended": m['shiftsAttended'] ?? 0,
-            "stage": (m['stage'] ?? '').toString(),
-            "language": (m['language'] ?? '').toString(),
-          };
-        }).toList();
+        final List<Map<String, dynamic>> tempList = trainers
+            .whereType<Map>()
+            .map((t) {
+              final m = Map<String, dynamic>.from(t);
+              return <String, dynamic>{
+                "teacherId": (m['_id'] ?? '').toString(),
+                "teacherName": m['name'] ?? "Unknown Teacher",
+                "teacherPhone": m['phone'] ?? "No Phone",
+                "mode": (m['mode'] ?? 'online').toString().toLowerCase(),
+                "status": (m['status'] ?? 'Absent').toString(),
+                "morning": m['morning'] is Map
+                    ? Map<String, dynamic>.from(m['morning'])
+                    : <String, dynamic>{},
+                "afternoon": m['afternoon'] is Map
+                    ? Map<String, dynamic>.from(m['afternoon'])
+                    : <String, dynamic>{},
+                "shiftsAttended": m['shiftsAttended'] ?? 0,
+                "stage": (m['stage'] ?? '').toString(),
+                "language": (m['language'] ?? '').toString(),
+              };
+            })
+            .toList();
 
         if (mounted) {
           setState(() {
             teacherList = tempList;
-            _holiday = data['holiday'] is Map ? Map<String, dynamic>.from(data['holiday']) : null;
-            _shiftRules = (data['rules'] is Map ? data['rules']['trainerShifts'] : null) as List? ?? [];
+            _holiday = data['holiday'] is Map
+                ? Map<String, dynamic>.from(data['holiday'])
+                : null;
+            _shiftRules =
+                (data['rules'] is Map ? data['rules']['trainerShifts'] : null)
+                    as List? ??
+                [];
             isLoading = false;
           });
         }
       } else {
-        debugPrint("Trainer attendance failed: ${response.statusCode} ${response.body}");
+        debugPrint(
+          "Trainer attendance failed: ${response.statusCode} ${response.body}",
+        );
         if (mounted) setState(() => isLoading = false);
       }
     } catch (e) {
@@ -238,12 +253,7 @@ class _AdminTeacherAttendanceScreenState
           height: isWeb ? 60 : 54,
           decoration: const BoxDecoration(
             color: cardColor,
-            border: Border(
-              bottom: BorderSide(
-                color: borderColor,
-                width: 1,
-              ),
-            ),
+            border: Border(bottom: BorderSide(color: borderColor, width: 1)),
           ),
           child: Row(
             children: [
@@ -260,7 +270,8 @@ class _AdminTeacherAttendanceScreenState
                       minHeight: 42,
                     ),
                     splashRadius: 20,
-                    icon: AdminMenuIcon(Icons.menu_rounded,
+                    icon: AdminMenuIcon(
+                      Icons.menu_rounded,
                       color: textColor,
                       size: 25,
                     ),
@@ -330,24 +341,30 @@ class _AdminTeacherAttendanceScreenState
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(minWidth: 42, minHeight: 42),
                 splashRadius: 20,
-                icon: const Icon(Icons.beach_access_rounded, color: Color(0xFF7A5AF8), size: 22),
+                icon: const Icon(
+                  Icons.beach_access_rounded,
+                  color: Color(0xFF7A5AF8),
+                  size: 22,
+                ),
               ),
               IconButton(
                 tooltip: 'Leaderboard',
-                onPressed: () => Get.to(() => const LeaderboardScreen(role: 'teacher')),
+                onPressed: () =>
+                    Get.to(() => const LeaderboardScreen(role: 'teacher')),
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(minWidth: 42, minHeight: 42),
                 splashRadius: 20,
-                icon: const Icon(Icons.emoji_events_rounded, color: Color(0xFFE3B21B), size: 23),
+                icon: const Icon(
+                  Icons.emoji_events_rounded,
+                  color: Color(0xFFE3B21B),
+                  size: 23,
+                ),
               ),
               IconButton(
                 tooltip: 'Select date',
                 onPressed: () => _selectDate(context),
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(
-                  minWidth: 42,
-                  minHeight: 42,
-                ),
+                constraints: const BoxConstraints(minWidth: 42, minHeight: 42),
                 splashRadius: 20,
                 icon: const Icon(
                   Icons.calendar_month_rounded,
@@ -360,10 +377,7 @@ class _AdminTeacherAttendanceScreenState
                 tooltip: 'Refresh',
                 onPressed: isLoading ? null : fetchTeacherAttendance,
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(
-                  minWidth: 42,
-                  minHeight: 42,
-                ),
+                constraints: const BoxConstraints(minWidth: 42, minHeight: 42),
                 splashRadius: 20,
                 icon: isLoading
                     ? const SizedBox(
@@ -984,11 +998,23 @@ class _AdminTeacherAttendanceScreenState
                   ],
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  '${_stageLabel(teacher)} • $phone',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.poppins(color: secondaryText, fontSize: 9, fontWeight: FontWeight.w500),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        '${_stageLabel(teacher)} • $phone',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.poppins(
+                          color: secondaryText,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    _callIcon(phone), // 📞 tap → phone dialer
+                  ],
                 ),
                 const SizedBox(height: 6),
                 // ⏰ two attendances a day
@@ -1062,7 +1088,8 @@ class _AdminTeacherAttendanceScreenState
         late > 0 ? '$late min late' : 'on time',
         if (mode == 'online' && mins > 0) '$mins min',
         if (live) '🔴 live',
-        if (!live && s['leftAt'] != null && s['isGps'] != true) 'left ${_fmtTime(s['leftAt'])}',
+        if (!live && s['leftAt'] != null && s['isGps'] != true)
+          'left ${_fmtTime(s['leftAt'])}',
       ];
       detail = parts.join(' • ');
     } else if (status == 'Holiday') {
@@ -1078,13 +1105,20 @@ class _AdminTeacherAttendanceScreenState
         Container(
           width: 64,
           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-          decoration: BoxDecoration(color: color.withOpacity(.10), borderRadius: BorderRadius.circular(5)),
+          decoration: BoxDecoration(
+            color: color.withOpacity(.10),
+            borderRadius: BorderRadius.circular(5),
+          ),
           child: Text(
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
-            style: GoogleFonts.poppins(color: color, fontSize: 8, fontWeight: FontWeight.w700),
+            style: GoogleFonts.poppins(
+              color: color,
+              fontSize: 8,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
         const SizedBox(width: 6),
@@ -1109,9 +1143,11 @@ class _AdminTeacherAttendanceScreenState
     final h = _holiday;
     final windows = _shiftRules
         .whereType<Map>()
-        .map((r) => r['onlineBy'] != null
-            ? '${(r['label'] ?? '').toString().replaceAll(' shift', '')}: online by ${r['onlineBy']}, offline by ${r['offlineBy']}'
-            : '${(r['label'] ?? '').toString().replaceAll(' shift', '')} ${r['window'] ?? ''}')
+        .map(
+          (r) => r['onlineBy'] != null
+              ? '${(r['label'] ?? '').toString().replaceAll(' shift', '')}: online by ${r['onlineBy']}, offline by ${r['offlineBy']}'
+              : '${(r['label'] ?? '').toString().replaceAll(' shift', '')} ${r['window'] ?? ''}',
+        )
         .join('  •  ');
     return Padding(
       padding: EdgeInsets.fromLTRB(isWeb ? 24 : 14, 2, isWeb ? 24 : 14, 6),
@@ -1125,16 +1161,26 @@ class _AdminTeacherAttendanceScreenState
               decoration: BoxDecoration(
                 color: const Color(0xFFF1EDFF),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFF7A5AF8).withOpacity(.3)),
+                border: Border.all(
+                  color: const Color(0xFF7A5AF8).withOpacity(.3),
+                ),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.beach_access_rounded, color: Color(0xFF7A5AF8), size: 18),
+                  const Icon(
+                    Icons.beach_access_rounded,
+                    color: Color(0xFF7A5AF8),
+                    size: 18,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       '${h['title'] ?? 'Holiday'} — holiday. Trainers are not marked absent and this day is not counted for salary.',
-                      style: GoogleFonts.poppins(color: const Color(0xFF4A3AA8), fontSize: 10.5, fontWeight: FontWeight.w600),
+                      style: GoogleFonts.poppins(
+                        color: const Color(0xFF4A3AA8),
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],
@@ -1143,13 +1189,21 @@ class _AdminTeacherAttendanceScreenState
           if (windows.isNotEmpty)
             Row(
               children: [
-                const Icon(Icons.schedule_rounded, size: 13, color: secondaryText),
+                const Icon(
+                  Icons.schedule_rounded,
+                  size: 13,
+                  color: secondaryText,
+                ),
                 const SizedBox(width: 5),
                 Expanded(
                   child: Text(
                     'On time: $windows  (after that = Late)',
                     maxLines: 2,
-                    style: GoogleFonts.poppins(color: secondaryText, fontSize: 9, fontWeight: FontWeight.w500),
+                    style: GoogleFonts.poppins(
+                      color: secondaryText,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
               ],
@@ -1160,7 +1214,11 @@ class _AdminTeacherAttendanceScreenState
   }
 
   /// ⋮ menu → monthly calendar / yearly graph for this person
-  Widget _reportMenu({required String userId, required String name, required String role}) {
+  Widget _reportMenu({
+    required String userId,
+    required String name,
+    required String role,
+  }) {
     return PopupMenuButton<String>(
       tooltip: 'Attendance report',
       padding: EdgeInsets.zero,
@@ -1169,12 +1227,14 @@ class _AdminTeacherAttendanceScreenState
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       onSelected: (value) {
         if (userId.isEmpty) return;
-        Get.to(() => AttendanceReportScreen(
-              userId: userId,
-              name: name,
-              role: role,
-              startWithYear: value == 'year',
-            ));
+        Get.to(
+          () => AttendanceReportScreen(
+            userId: userId,
+            name: name,
+            role: role,
+            startWithYear: value == 'year',
+          ),
+        );
       },
       itemBuilder: (_) => [
         PopupMenuItem(
@@ -1185,7 +1245,11 @@ class _AdminTeacherAttendanceScreenState
               const SizedBox(width: 10),
               Text(
                 'Monthly attendance',
-                style: GoogleFonts.poppins(color: textColor, fontSize: 12, fontWeight: FontWeight.w600),
+                style: GoogleFonts.poppins(
+                  color: textColor,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ],
           ),
@@ -1198,7 +1262,11 @@ class _AdminTeacherAttendanceScreenState
               const SizedBox(width: 10),
               Text(
                 'Yearly graph',
-                style: GoogleFonts.poppins(color: textColor, fontSize: 12, fontWeight: FontWeight.w600),
+                style: GoogleFonts.poppins(
+                  color: textColor,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ],
           ),
@@ -1210,7 +1278,9 @@ class _AdminTeacherAttendanceScreenState
   String? _fmtTime(dynamic iso) {
     if (iso == null) return null;
     try {
-      return DateFormat('hh:mm a').format(DateTime.parse(iso.toString()).toLocal());
+      return DateFormat(
+        'hh:mm a',
+      ).format(DateTime.parse(iso.toString()).toLocal());
     } catch (_) {
       return null;
     }
@@ -1221,6 +1291,39 @@ class _AdminTeacherAttendanceScreenState
     final stage = m != null ? 'Stage ${m.group(1)}' : 'Stage –';
     final lang = (t['language'] ?? '').toString();
     return lang.isEmpty ? stage : '$lang $stage';
+  }
+
+  /// 📞 Open the phone dialer with this number
+  Future<void> _callTrainer(String phone) async {
+    final digits = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (digits.replaceAll('+', '').length < 10) return;
+    final ok = await launchUrl(Uri(scheme: 'tel', path: digits));
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not call. Please dial $phone manually.')),
+      );
+    }
+  }
+
+  /// Small green phone button shown next to a trainer's number
+  Widget _callIcon(String phone) {
+    if (phone.replaceAll(RegExp(r'[^0-9]'), '').length < 10)
+      return const SizedBox.shrink();
+    return Tooltip(
+      message: 'Call $phone',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(6),
+        onTap: () => _callTrainer(phone),
+        child: Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: success.withOpacity(.10),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: const Icon(Icons.call_rounded, size: 12, color: success),
+        ),
+      ),
+    );
   }
 
   Widget _badge(String text, Color color) {
@@ -1244,4 +1347,3 @@ class _AdminTeacherAttendanceScreenState
     );
   }
 }
-

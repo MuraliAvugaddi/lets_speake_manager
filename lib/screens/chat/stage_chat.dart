@@ -860,6 +860,10 @@ class _StageChatListScreenState extends State<StageChatListScreen> {
     final last = '${c['lastText'] ?? ''}';
     final fromRole = _roleLabel('${c['lastFrom'] ?? ''}');
     final closed = c['closed'] == true;
+    // 📞 admin / manager only — trainers never see a student's number
+    final phone = widget.side == ChatSide.staff
+        ? '${c['studentPhone'] ?? ''}'
+        : '';
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
@@ -925,6 +929,38 @@ class _StageChatListScreenState extends State<StageChatListScreen> {
                               fontSize: 9.5,
                             ),
                           ),
+                          // 📞 tap → phone dialer with the student's number
+                          if (phone.replaceAll(RegExp(r'[^0-9]'), '').length >=
+                              10) ...[
+                            const SizedBox(width: 8),
+                            Tooltip(
+                              message: 'Call $phone',
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(8),
+                                onTap: () => launchUrl(
+                                  Uri(
+                                    scheme: 'tel',
+                                    path: phone.replaceAll(
+                                      RegExp(r'[^0-9+]'),
+                                      '',
+                                    ),
+                                  ),
+                                ),
+                                child: Container(
+                                  padding: const EdgeInsets.all(5),
+                                  decoration: BoxDecoration(
+                                    color: _C.green.withOpacity(.10),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Icon(
+                                    Icons.call_rounded,
+                                    size: 15,
+                                    color: _C.green,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                       Text(
@@ -2002,7 +2038,6 @@ Widget _timingPill(BuildContext context, String timing) => Container(
   ),
 );
 
-
 // =====================================================================
 // ✉️ PICK A STUDENT  (trainer: own class • manager/admin: everyone)
 // =====================================================================
@@ -2084,9 +2119,9 @@ class _StageChatNewSheetState extends State<StageChatNewSheet> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _opening = '');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$e'), backgroundColor: _C.red),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('$e'), backgroundColor: _C.red));
     }
   }
 
@@ -2121,7 +2156,9 @@ class _StageChatNewSheetState extends State<StageChatNewSheet> {
   Widget build(BuildContext context) {
     final h = MediaQuery.of(context).size.height;
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
       child: Container(
         height: h * .82,
         decoration: BoxDecoration(
@@ -2182,11 +2219,20 @@ class _StageChatNewSheetState extends State<StageChatNewSheet> {
                   _debounce?.cancel();
                   _debounce = Timer(const Duration(milliseconds: 400), _load);
                 },
-                style: GoogleFonts.poppins(fontSize: 13.5, color: _C.text(context)),
+                style: GoogleFonts.poppins(
+                  fontSize: 13.5,
+                  color: _C.text(context),
+                ),
                 decoration: InputDecoration(
                   hintText: _staff ? 'Name or phone…' : 'Student name…',
-                  hintStyle: GoogleFonts.poppins(fontSize: 13, color: _C.muted(context)),
-                  prefixIcon: Icon(Icons.search_rounded, color: _C.muted(context)),
+                  hintStyle: GoogleFonts.poppins(
+                    fontSize: 13,
+                    color: _C.muted(context),
+                  ),
+                  prefixIcon: Icon(
+                    Icons.search_rounded,
+                    color: _C.muted(context),
+                  ),
                   filled: true,
                   fillColor: _C.soft(context),
                   contentPadding: const EdgeInsets.symmetric(vertical: 12),
@@ -2233,7 +2279,9 @@ class _StageChatNewSheetState extends State<StageChatNewSheet> {
             const SizedBox(height: 6),
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator(color: _C.navy))
+                  ? const Center(
+                      child: CircularProgressIndicator(color: _C.navy),
+                    )
                   : _error.isNotEmpty
                   ? Center(
                       child: Padding(
@@ -2332,9 +2380,14 @@ class _StageChatNewSheetState extends State<StageChatNewSheet> {
                       children: [
                         if (timing.isNotEmpty) _timingPill(context, timing),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
-                            color: (joined ? _C.green : _C.red).withOpacity(.12),
+                            color: (joined ? _C.green : _C.red).withOpacity(
+                              .12,
+                            ),
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(
@@ -2356,7 +2409,10 @@ class _StageChatNewSheetState extends State<StageChatNewSheet> {
                   ? const SizedBox(
                       width: 22,
                       height: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: _C.navy),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: _C.navy,
+                      ),
                     )
                   : Icon(
                       (p['chatId'] ?? '').toString().isNotEmpty

@@ -15,6 +15,7 @@ import 'package:lets_speake_manager/screens/AdminModeChangesScreen.dart';
 import 'package:lets_speake_manager/screens/AdminDropoutsScreen.dart';
 import 'package:lets_speake_manager/screens/club_access_sheet.dart';
 import 'package:socket_io_client/socket_io_client.dart' as IO;
+import 'package:url_launcher/url_launcher.dart'; // 📞 call the student
 
 /// Student Control — mode, course access, per-stage section + timing.
 /// ⚡ LIVE: when the student changes a timing in the student app (or the fee is
@@ -2172,8 +2173,11 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
         ? _studentName.trim()[0].toUpperCase()
         : 'S';
     // 🌍 student from another country → show the real number (+971 50…)
-    final cc = (_user['countryCode'] ?? widget.user['countryCode'] ?? '91').toString();
-    final national = (_user['phoneNational'] ?? widget.user['phoneNational'] ?? '').toString();
+    final cc = (_user['countryCode'] ?? widget.user['countryCode'] ?? '91')
+        .toString();
+    final national =
+        (_user['phoneNational'] ?? widget.user['phoneNational'] ?? '')
+            .toString();
     final phone = (cc.isNotEmpty && cc != '91' && national.isNotEmpty)
         ? '+$cc $national'
         : (_user['phone'] ?? widget.user['phone'] ?? 'No phone').toString();
@@ -2244,18 +2248,50 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
                     ],
                   ],
                 ),
-                InkWell(
-                  onTap: () {
-                    Clipboard.setData(ClipboardData(text: phone));
-                    _snack('Copied', phone, navy, icon: Icons.copy_rounded);
-                  },
-                  child: Text(
-                    phone,
-                    style: GoogleFonts.poppins(
-                      color: Colors.white.withOpacity(.72),
-                      fontSize: 10.5,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    InkWell(
+                      onTap: () {
+                        Clipboard.setData(ClipboardData(text: phone));
+                        _snack('Copied', phone, navy, icon: Icons.copy_rounded);
+                      },
+                      child: Text(
+                        phone,
+                        style: GoogleFonts.poppins(
+                          color: Colors.white.withOpacity(.72),
+                          fontSize: 10.5,
+                        ),
+                      ),
                     ),
-                  ),
+                    // 📞 tap → phone dialer with this number
+                    if (phone.replaceAll(RegExp(r'[^0-9]'), '').length >=
+                        10) ...[
+                      const SizedBox(width: 6),
+                      Tooltip(
+                        message: 'Call $phone',
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(20),
+                          onTap: () => _callStudent(phone),
+                          child: Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: green,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Colors.white.withOpacity(.35),
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.call_rounded,
+                              size: 12,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
                 const SizedBox(height: 8),
                 Wrap(
@@ -2328,6 +2364,20 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
         ],
       ),
     );
+  }
+
+  /// 📞 Open the phone dialer with the student's number
+  Future<void> _callStudent(String phone) async {
+    final digits = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (digits.replaceAll('+', '').length < 10) return;
+    final ok = await launchUrl(Uri(scheme: 'tel', path: digits));
+    if (!ok)
+      _snack(
+        'Could not call',
+        'Please dial $phone manually.',
+        navy,
+        icon: Icons.call_rounded,
+      );
   }
 
   Widget _heroChip(IconData icon, String label) {

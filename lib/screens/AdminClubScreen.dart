@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'package:lets_speake_manager/Api/ApiendPoints.dart';
 import 'package:lets_speake_manager/Api/api_headers.dart';
 import 'package:lets_speake_manager/screens/club_access_sheet.dart';
+import 'package:url_launcher/url_launcher.dart'; // 📞 call a student
 
 /// 🗣 SPEAKING CLUBS — English Club Stage 1–5 + Hindi Club Stage 1–5.
 ///  • Only students GIVEN ACCESS (by a trainer / admin) see a club.
@@ -43,7 +44,8 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
 
   bool _rowsLoading = false;
   List<Map<String, dynamic>> _rows = [];
-  int _tabIdx = 0; // club detail: 0 Members | 1 Attendance | 2 History (why removed)
+  int _tabIdx =
+      0; // club detail: 0 Members | 1 Attendance | 2 History (why removed)
   List<Map<String, dynamic>> _members = [];
   List<Map<String, dynamic>> _history = [];
   int _totalMinutes = 0;
@@ -75,14 +77,20 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
     if (!silent) setState(() => _loading = true);
     try {
       final res = await http
-          .get(Uri.parse('${ApiEndpoints.baseUrl}/clubs/overview?date=$_dateKey'), headers: ApiHeaders.auth())
+          .get(
+            Uri.parse('${ApiEndpoints.baseUrl}/clubs/overview?date=$_dateKey'),
+            headers: ApiHeaders.auth(),
+          )
           .timeout(const Duration(seconds: 20));
       if (!mounted) return;
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
         setState(() {
           _hours = '${data['hours'] ?? ''}';
-          _clubs = (data['clubs'] as List? ?? []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+          _clubs = (data['clubs'] as List? ?? [])
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
         });
       } else if (!silent) {
         _toast('Could not load clubs (${res.statusCode}).');
@@ -102,8 +110,10 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
     try {
       final res = await http
           .get(
-            Uri.parse('${ApiEndpoints.baseUrl}/clubs/attendance?date=$_dateKey'
-                '&language=${Uri.encodeQueryComponent(_language)}&stage=$stage'),
+            Uri.parse(
+              '${ApiEndpoints.baseUrl}/clubs/attendance?date=$_dateKey'
+              '&language=${Uri.encodeQueryComponent(_language)}&stage=$stage',
+            ),
             headers: ApiHeaders.auth(),
           )
           .timeout(const Duration(seconds: 20));
@@ -111,7 +121,10 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
         setState(() {
-          _rows = (data['rows'] as List? ?? []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+          _rows = (data['rows'] as List? ?? [])
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
           _totalMinutes = int.tryParse('${data['totalMinutes'] ?? 0}') ?? 0;
         });
       } else if (!silent) {
@@ -132,14 +145,19 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
     try {
       final res = await http
           .get(
-            Uri.parse('${ApiEndpoints.baseUrl}/clubs/access?language=${Uri.encodeQueryComponent(_language)}&stage=$stage'),
+            Uri.parse(
+              '${ApiEndpoints.baseUrl}/clubs/access?language=${Uri.encodeQueryComponent(_language)}&stage=$stage',
+            ),
             headers: ApiHeaders.auth(),
           )
           .timeout(const Duration(seconds: 20));
       if (!mounted || res.statusCode != 200 || stage != _stage) return;
       final data = jsonDecode(res.body);
       setState(() {
-        _members = (data['rows'] as List? ?? []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        _members = (data['rows'] as List? ?? [])
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
       });
     } catch (_) {}
   }
@@ -148,20 +166,46 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
     try {
       final res = await http
           .get(
-            Uri.parse('${ApiEndpoints.baseUrl}/clubs/history?language=${Uri.encodeQueryComponent(_language)}&stage=$stage'),
+            Uri.parse(
+              '${ApiEndpoints.baseUrl}/clubs/history?language=${Uri.encodeQueryComponent(_language)}&stage=$stage',
+            ),
             headers: ApiHeaders.auth(),
           )
           .timeout(const Duration(seconds: 20));
       if (!mounted || res.statusCode != 200 || stage != _stage) return;
       final data = jsonDecode(res.body);
       setState(() {
-        _history = (data['rows'] as List? ?? []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        _history = (data['rows'] as List? ?? [])
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
       });
     } catch (_) {}
   }
 
   void _toast(String msg) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  /// 📞 Open the phone dialer with this number
+  Future<void> _call(String phone) async {
+    final digits = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (digits.replaceAll('+', '').length < 10) return;
+    final ok = await launchUrl(Uri(scheme: 'tel', path: digits));
+    if (!ok && mounted) _toast('Could not call. Please dial $phone manually.');
+  }
+
+  /// Green phone button (hidden when there is no number)
+  Widget _callButton(dynamic phoneRaw) {
+    final phone = '${phoneRaw ?? ''}';
+    if (phone.replaceAll(RegExp(r'[^0-9]'), '').length < 10)
+      return const SizedBox.shrink();
+    return IconButton(
+      tooltip: 'Call $phone',
+      visualDensity: VisualDensity.compact,
+      icon: const Icon(Icons.call_rounded, color: green, size: 19),
+      onPressed: () => _call(phone),
+    );
   }
 
   Future<void> _pickDate() async {
@@ -183,7 +227,10 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
   Widget build(BuildContext context) {
     final clubs = _clubs.where((c) => c['language'] == _language).toList();
     final live = _clubs.where((c) => c['live'] == true).length;
-    final students = _clubs.fold<int>(0, (a, c) => a + (int.tryParse('${c['studentsToday'] ?? 0}') ?? 0));
+    final students = _clubs.fold<int>(
+      0,
+      (a, c) => a + (int.tryParse('${c['studentsToday'] ?? 0}') ?? 0),
+    );
 
     return Container(
       color: background,
@@ -206,19 +253,24 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
                 child: Center(child: CircularProgressIndicator(color: navy)),
               )
             else
-              LayoutBuilder(builder: (ctx, c) {
-                final cols = c.maxWidth >= 900 ? 4 : (c.maxWidth >= 560 ? 3 : 2);
-                final w = (c.maxWidth - (cols - 1) * 10) / cols;
-                return Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: clubs.map((club) => SizedBox(width: w, child: _clubTile(club))).toList(),
-                );
-              }),
-            if (_stage != null) ...[
-              const SizedBox(height: 18),
-              _attendance(),
-            ],
+              LayoutBuilder(
+                builder: (ctx, c) {
+                  final cols = c.maxWidth >= 900
+                      ? 4
+                      : (c.maxWidth >= 560 ? 3 : 2);
+                  final w = (c.maxWidth - (cols - 1) * 10) / cols;
+                  return Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: clubs
+                        .map(
+                          (club) => SizedBox(width: w, child: _clubTile(club)),
+                        )
+                        .toList(),
+                  );
+                },
+              ),
+            if (_stage != null) ...[const SizedBox(height: 18), _attendance()],
           ],
         ),
       ),
@@ -229,7 +281,11 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [deepNavy, navy], begin: Alignment.topLeft, end: Alignment.bottomRight),
+        gradient: const LinearGradient(
+          colors: [deepNavy, navy],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
         borderRadius: BorderRadius.circular(22),
       ),
       child: Row(
@@ -237,7 +293,10 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
           Container(
             width: 48,
             height: 48,
-            decoration: BoxDecoration(color: Colors.white.withOpacity(.15), borderRadius: BorderRadius.circular(15)),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(.15),
+              borderRadius: BorderRadius.circular(15),
+            ),
             child: const Icon(Icons.forum_rounded, color: Colors.white),
           ),
           const SizedBox(width: 12),
@@ -245,12 +304,22 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Speaking Clubs',
-                    style: GoogleFonts.poppins(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
+                Text(
+                  'Speaking Clubs',
+                  style: GoogleFonts.poppins(
+                    color: Colors.white,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
                 Text(
                   '10 clubs • only students given access can see & join'
                   '${_hours.isNotEmpty ? '\nClub hours: $_hours' : ''}',
-                  style: GoogleFonts.poppins(color: Colors.white.withOpacity(.78), fontSize: 10.5, height: 1.4),
+                  style: GoogleFonts.poppins(
+                    color: Colors.white.withOpacity(.78),
+                    fontSize: 10.5,
+                    height: 1.4,
+                  ),
                 ),
               ],
             ),
@@ -270,12 +339,26 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
   }
 
   Widget _heroStat(String v, String l) => Column(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Text(v, style: GoogleFonts.poppins(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800, height: 1)),
-          Text(l, style: GoogleFonts.poppins(color: Colors.white.withOpacity(.7), fontSize: 9)),
-        ],
-      );
+    crossAxisAlignment: CrossAxisAlignment.end,
+    children: [
+      Text(
+        v,
+        style: GoogleFonts.poppins(
+          color: Colors.white,
+          fontSize: 18,
+          fontWeight: FontWeight.w800,
+          height: 1,
+        ),
+      ),
+      Text(
+        l,
+        style: GoogleFonts.poppins(
+          color: Colors.white.withOpacity(.7),
+          fontSize: 9,
+        ),
+      ),
+    ],
+  );
 
   Widget _filters() {
     return Row(
@@ -292,7 +375,10 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
               selectedColor: color,
               backgroundColor: Colors.white,
               side: BorderSide(color: sel ? color : border),
-              labelStyle: GoogleFonts.poppins(fontWeight: FontWeight.w700, color: sel ? Colors.white : textColor),
+              labelStyle: GoogleFonts.poppins(
+                fontWeight: FontWeight.w700,
+                color: sel ? Colors.white : textColor,
+              ),
               onSelected: (_) => setState(() {
                 _language = l;
                 _stage = null;
@@ -307,13 +393,20 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
         OutlinedButton.icon(
           onPressed: _pickDate,
           icon: const Icon(Icons.calendar_today_rounded, size: 16),
-          label: Text(_isToday ? 'Today' : DateFormat('d MMM yyyy').format(_date),
-              style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600)),
+          label: Text(
+            _isToday ? 'Today' : DateFormat('d MMM yyyy').format(_date),
+            style: GoogleFonts.poppins(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
           style: OutlinedButton.styleFrom(
             foregroundColor: navy,
             side: const BorderSide(color: border),
             backgroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
         ),
       ],
@@ -347,7 +440,10 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: sel ? _langColor : (live ? green.withOpacity(.6) : border), width: sel ? 1.6 : 1),
+            border: Border.all(
+              color: sel ? _langColor : (live ? green.withOpacity(.6) : border),
+              width: sel ? 1.6 : 1,
+            ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -355,18 +451,32 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
               Row(
                 children: [
                   Expanded(
-                    child: Text('Stage ${stage.replaceAll('stage', '')}',
-                        style: GoogleFonts.poppins(color: textColor, fontSize: 14, fontWeight: FontWeight.w800)),
+                    child: Text(
+                      'Stage ${stage.replaceAll('stage', '')}',
+                      style: GoogleFonts.poppins(
+                        color: textColor,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       color: live ? green : muted.withOpacity(.12),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: Text(live ? '● LIVE' : 'Closed',
-                        style: GoogleFonts.poppins(
-                            color: live ? Colors.white : muted, fontSize: 8.5, fontWeight: FontWeight.w800)),
+                    child: Text(
+                      live ? '● LIVE' : 'Closed',
+                      style: GoogleFonts.poppins(
+                        color: live ? Colors.white : muted,
+                        fontSize: 8.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -378,7 +488,9 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
                 style: GoogleFonts.poppins(
                   color: trainer.isEmpty ? warning : muted,
                   fontSize: 10.5,
-                  fontWeight: trainer.isEmpty ? FontWeight.w700 : FontWeight.w500,
+                  fontWeight: trainer.isEmpty
+                      ? FontWeight.w700
+                      : FontWeight.w500,
                 ),
               ),
               const SizedBox(height: 8),
@@ -403,13 +515,20 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
   }
 
   Widget _mini(IconData i, String t, {Color color = navy}) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(i, size: 13, color: color),
-          const SizedBox(width: 3),
-          Text(t, style: GoogleFonts.poppins(color: textColor, fontSize: 10.5, fontWeight: FontWeight.w700)),
-        ],
-      );
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(i, size: 13, color: color),
+      const SizedBox(width: 3),
+      Text(
+        t,
+        style: GoogleFonts.poppins(
+          color: textColor,
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    ],
+  );
 
   String _time(dynamic v) {
     final d = DateTime.tryParse('${v ?? ''}');
@@ -434,17 +553,31 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
               Icon(Icons.forum_rounded, color: _langColor),
               const SizedBox(width: 8),
               Expanded(
-                child: Text('$_language Club • Stage $stageNo',
-                    style: GoogleFonts.poppins(color: textColor, fontSize: 14, fontWeight: FontWeight.w800)),
+                child: Text(
+                  '$_language Club • Stage $stageNo',
+                  style: GoogleFonts.poppins(
+                    color: textColor,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
               ),
             ],
           ),
           const SizedBox(height: 10),
           Row(
             children: [
-              _tab('Members • ${_members.length}', _tabIdx == 0, () => setState(() => _tabIdx = 0)),
+              _tab(
+                'Members • ${_members.length}',
+                _tabIdx == 0,
+                () => setState(() => _tabIdx = 0),
+              ),
               const SizedBox(width: 8),
-              _tab('Attendance • ${_rows.length}', _tabIdx == 1, () => setState(() => _tabIdx = 1)),
+              _tab(
+                'Attendance • ${_rows.length}',
+                _tabIdx == 1,
+                () => setState(() => _tabIdx = 1),
+              ),
               const SizedBox(width: 8),
               _tab('History', _tabIdx == 2, () => setState(() => _tabIdx = 2)),
             ],
@@ -462,22 +595,27 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
   }
 
   Widget _tab(String label, bool sel, VoidCallback onTap) => Expanded(
-        child: InkWell(
+    child: InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 9),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: sel ? _langColor : background,
           borderRadius: BorderRadius.circular(12),
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 9),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: sel ? _langColor : background,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(label,
-                style: GoogleFonts.poppins(
-                    color: sel ? Colors.white : textColor, fontSize: 11.5, fontWeight: FontWeight.w700)),
+        ),
+        child: Text(
+          label,
+          style: GoogleFonts.poppins(
+            color: sel ? Colors.white : textColor,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
           ),
         ),
-      );
+      ),
+    ),
+  );
 
   List<Widget> _memberList() {
     if (_members.isEmpty) {
@@ -488,7 +626,11 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
             'No student has access to this club yet.\nGive access from Students → open a student → Club access, '
             'or the student\'s trainer can give it from the trainer app.',
             textAlign: TextAlign.center,
-            style: GoogleFonts.poppins(color: muted, fontSize: 11.5, height: 1.5),
+            style: GoogleFonts.poppins(
+              color: muted,
+              fontSize: 11.5,
+              height: 1.5,
+            ),
           ),
         ),
       ];
@@ -502,24 +644,38 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
       return Container(
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
-        decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(14),
+        ),
         child: Row(
           children: [
             CircleAvatar(
               radius: 17,
               backgroundColor: _langColor.withOpacity(.12),
-              child: Text(name.trim().isEmpty ? 'S' : name.trim()[0].toUpperCase(),
-                  style: GoogleFonts.poppins(color: _langColor, fontWeight: FontWeight.w800)),
+              child: Text(
+                name.trim().isEmpty ? 'S' : name.trim()[0].toUpperCase(),
+                style: GoogleFonts.poppins(
+                  color: _langColor,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.poppins(color: textColor, fontSize: 12, fontWeight: FontWeight.w700)),
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.poppins(
+                      color: textColor,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                   Text(
                     '${m['phone'] ?? ''}${(m['phone'] ?? '').toString().isNotEmpty ? ' • ' : ''}'
                     '${_classText(m)}\n'
@@ -527,11 +683,16 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
                     '${at != null ? ' • ${DateFormat('d MMM').format(at.toLocal())}' : ''}'
                     '${note.isNotEmpty ? '\n"$note"' : ''}',
                     maxLines: 4,
-                    style: GoogleFonts.poppins(color: muted, fontSize: 10, height: 1.35),
+                    style: GoogleFonts.poppins(
+                      color: muted,
+                      fontSize: 10,
+                      height: 1.35,
+                    ),
                   ),
                 ],
               ),
             ),
+            _callButton(m['phone']), // 📞 tap → phone dialer
             IconButton(
               tooltip: 'Change / remove',
               icon: Icon(Icons.edit_rounded, color: _langColor, size: 19),
@@ -569,46 +730,75 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 20),
           child: Center(
-            child: Text('No changes in this club yet.', style: GoogleFonts.poppins(color: muted, fontSize: 12)),
+            child: Text(
+              'No changes in this club yet.',
+              style: GoogleFonts.poppins(color: muted, fontSize: 12),
+            ),
           ),
         ),
       ];
     }
     return _history.map((h) {
       final action = '${h['action']}';
-      final color = action == 'removed' ? const Color(0xFFE45757) : (action == 'moved' ? warning : green);
+      final color = action == 'removed'
+          ? const Color(0xFFE45757)
+          : (action == 'moved' ? warning : green);
       final from = '${h['fromStage'] ?? ''}'.replaceAll(RegExp(r'[^0-9]'), '');
       final to = '${h['stage'] ?? ''}'.replaceAll(RegExp(r'[^0-9]'), '');
       final what = action == 'removed'
           ? 'Removed'
           : action == 'moved'
-              ? 'Moved Club $from → Club $to'
-              : 'Added';
+          ? 'Moved Club $from → Club $to'
+          : 'Added';
       final reason = '${h['reason'] ?? ''}';
       final at = DateTime.tryParse('${h['at'] ?? ''}');
       return Container(
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(14),
+        ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(color: color.withOpacity(.12), borderRadius: BorderRadius.circular(9)),
-              child: Text(what,
-                  style: GoogleFonts.poppins(color: color, fontSize: 9.5, fontWeight: FontWeight.w800)),
+              decoration: BoxDecoration(
+                color: color.withOpacity(.12),
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Text(
+                what,
+                style: GoogleFonts.poppins(
+                  color: color,
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('${h['name'] ?? 'Student'}',
-                      style: GoogleFonts.poppins(color: textColor, fontSize: 12, fontWeight: FontWeight.w700)),
+                  Text(
+                    '${h['name'] ?? 'Student'}',
+                    style: GoogleFonts.poppins(
+                      color: textColor,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                   if (reason.isNotEmpty)
-                    Text('Why: $reason',
-                        style: GoogleFonts.poppins(color: textColor, fontSize: 10.5, height: 1.35)),
+                    Text(
+                      'Why: $reason',
+                      style: GoogleFonts.poppins(
+                        color: textColor,
+                        fontSize: 10.5,
+                        height: 1.35,
+                      ),
+                    ),
                   Text(
                     'by ${h['by'] ?? '-'}${'${h['byRole'] ?? ''}'.isNotEmpty ? ' (${h['byRole']})' : ''}'
                     '${at != null ? ' • ${DateFormat('d MMM, h:mm a').format(at.toLocal())}' : ''}',
@@ -637,8 +827,10 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 20),
           child: Center(
-            child: Text('No student joined this club on this day.',
-                style: GoogleFonts.poppins(color: muted, fontSize: 12)),
+            child: Text(
+              'No student joined this club on this day.',
+              style: GoogleFonts.poppins(color: muted, fontSize: 12),
+            ),
           ),
         ),
       ];
@@ -646,8 +838,14 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
     return [
       Padding(
         padding: const EdgeInsets.only(bottom: 8),
-        child: Text('${_rows.length} students • ${_totalMinutes} min in total',
-            style: GoogleFonts.poppins(color: muted, fontSize: 11, fontWeight: FontWeight.w600)),
+        child: Text(
+          '${_rows.length} students • ${_totalMinutes} min in total',
+          style: GoogleFonts.poppins(
+            color: muted,
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
       ),
       ..._rows.map(_row),
     ];
@@ -658,7 +856,9 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
     final section = '${r['section'] ?? ''}';
     final where = offline
         ? 'Offline'
-        : (section.isEmpty || section.toLowerCase() == 'none' ? 'Online' : 'Online • Sec $section');
+        : (section.isEmpty || section.toLowerCase() == 'none'
+              ? 'Online'
+              : 'Online • Sec $section');
     final now = r['inClubNow'] == true;
     final name = '${r['name'] ?? 'Student'}';
     return Container(
@@ -673,18 +873,29 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
           CircleAvatar(
             radius: 17,
             backgroundColor: _langColor.withOpacity(.12),
-            child: Text(name.trim().isEmpty ? 'S' : name.trim()[0].toUpperCase(),
-                style: GoogleFonts.poppins(color: _langColor, fontWeight: FontWeight.w800)),
+            child: Text(
+              name.trim().isEmpty ? 'S' : name.trim()[0].toUpperCase(),
+              style: GoogleFonts.poppins(
+                color: _langColor,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
           ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.poppins(color: textColor, fontSize: 12, fontWeight: FontWeight.w700)),
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.poppins(
+                    color: textColor,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 Text(
                   '${r['phone'] ?? ''}${(r['phone'] ?? '').toString().isNotEmpty ? ' • ' : ''}$where • joined ${_time(r['firstJoinAt'])}'
                   '${(int.tryParse('${r['joinCount'] ?? 0}') ?? 0) > 1 ? ' • ${r['joinCount']}×' : ''}',
@@ -694,17 +905,33 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          _callButton(r['phone']), // 📞 tap → phone dialer
+          const SizedBox(width: 4),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text('${r['minutes'] ?? 0} min',
-                  style: GoogleFonts.poppins(color: textColor, fontSize: 12, fontWeight: FontWeight.w800)),
+              Text(
+                '${r['minutes'] ?? 0} min',
+                style: GoogleFonts.poppins(
+                  color: textColor,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
               if (now)
-                Text('● in club',
-                    style: GoogleFonts.poppins(color: green, fontSize: 9.5, fontWeight: FontWeight.w700))
+                Text(
+                  '● in club',
+                  style: GoogleFonts.poppins(
+                    color: green,
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                )
               else
-                Text('left ${_time(r['lastLeaveAt'])}', style: GoogleFonts.poppins(color: muted, fontSize: 9.5)),
+                Text(
+                  'left ${_time(r['lastLeaveAt'])}',
+                  style: GoogleFonts.poppins(color: muted, fontSize: 9.5),
+                ),
             ],
           ),
         ],

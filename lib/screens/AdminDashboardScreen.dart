@@ -11,6 +11,7 @@ import 'package:lets_speake_manager/Controllers/adminController.dart';
 import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
 import 'package:lets_speake_manager/screens/AdminPromoScreen.dart';
 import 'package:lets_speake_manager/screens/AdminSpecialClassScreen.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 // =====================================================================
 // 🔎 Student filters (Flipkart / Amazon style)
@@ -508,7 +509,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                       minHeight: 42,
                     ),
                     splashRadius: 20,
-                    icon: AdminMenuIcon(Icons.menu_rounded,
+                    icon: AdminMenuIcon(
+                      Icons.menu_rounded,
                       color: textColor,
                       size: 25,
                     ),
@@ -1888,6 +1890,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                                 ),
                               ),
                             ),
+                            // 📞 call button (hidden if no valid number)
+                            _callIcon(phone),
                             // 🌐 course badges (English / Hindi)
                             for (final c in _coursesOf(user)) ...[
                               const SizedBox(width: 5),
@@ -3025,6 +3029,51 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         ),
       ),
       isScrollControlled: true,
+    );
+  }
+
+  // 📞 Call the student directly from the student card
+  Future<void> _callStudent(String phone) async {
+    final digits = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (digits.length < 10) return;
+    HapticFeedback.selectionClick();
+    final ok = await launchUrl(Uri(scheme: 'tel', path: digits));
+    if (!ok) {
+      Get.snackbar(
+        'Could not open dialer',
+        'Please dial $phone manually.',
+        backgroundColor: alertRed.withOpacity(0.9),
+        colorText: Colors.white,
+        snackPosition: SnackPosition.TOP,
+        margin: const EdgeInsets.all(16),
+        borderRadius: 14,
+      );
+    }
+  }
+
+  Widget _callIcon(String phone) {
+    final digits = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (digits.length < 10) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(left: 5),
+      child: Tooltip(
+        message: 'Call $phone',
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () => _callStudent(phone),
+            borderRadius: BorderRadius.circular(6),
+            child: Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: successGreen.withOpacity(.10),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Icon(Icons.call_rounded, color: successGreen, size: 12),
+            ),
+          ),
+        ),
+      ),
     );
   }
 

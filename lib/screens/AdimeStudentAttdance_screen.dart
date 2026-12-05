@@ -12,6 +12,7 @@ import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
 import 'package:lets_speake_manager/screens/AttendanceReportScreen.dart';
 import 'package:lets_speake_manager/screens/AdminHolidayScreen.dart';
 import 'package:lets_speake_manager/screens/LeaderboardScreen.dart';
+import 'package:url_launcher/url_launcher.dart'; // 📞 call a student
 
 class AdimeStudentAttdance_screen extends StatefulWidget {
   const AdimeStudentAttdance_screen({super.key});
@@ -62,8 +63,10 @@ class _AdimeStudentAttdance_screenState
   final TextEditingController searchController = TextEditingController();
   List<dynamic> combinedList = [];
   List<dynamic> otherBatchList = []; // joined a class outside their own batch
-  List<Map<String, dynamic>> batchSummary = []; // per timing: total / on time / late / absent / other
-  Map<String, dynamic>? _holiday; // 🏖 selected date is a holiday (from batch-summary)
+  List<Map<String, dynamic>> batchSummary =
+      []; // per timing: total / on time / late / absent / other
+  Map<String, dynamic>?
+  _holiday; // 🏖 selected date is a holiday (from batch-summary)
   bool isLoading = false;
 
   final List<String> stages = [
@@ -139,9 +142,15 @@ class _AdimeStudentAttdance_screenState
       ]);
       final response = results[0];
       try {
-        final sm = results[2].statusCode == 200 ? jsonDecode(results[2].body) : null;
-        _holiday = (sm is Map && sm['holiday'] is Map) ? Map<String, dynamic>.from(sm['holiday']) : null;
-        final List bl = (sm is Map && sm['batches'] is List) ? sm['batches'] : [];
+        final sm = results[2].statusCode == 200
+            ? jsonDecode(results[2].body)
+            : null;
+        _holiday = (sm is Map && sm['holiday'] is Map)
+            ? Map<String, dynamic>.from(sm['holiday'])
+            : null;
+        final List bl = (sm is Map && sm['batches'] is List)
+            ? sm['batches']
+            : [];
         batchSummary = bl
             .whereType<Map>()
             .map((e) => Map<String, dynamic>.from(e))
@@ -287,7 +296,8 @@ class _AdimeStudentAttdance_screenState
                       minHeight: 42,
                     ),
                     splashRadius: 20,
-                    icon: AdminMenuIcon(Icons.menu_rounded,
+                    icon: AdminMenuIcon(
+                      Icons.menu_rounded,
                       color: textColor,
                       size: 25,
                     ),
@@ -347,7 +357,11 @@ class _AdimeStudentAttdance_screenState
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(minWidth: 42, minHeight: 42),
                 splashRadius: 20,
-                icon: const Icon(Icons.beach_access_rounded, color: Color(0xFF7A5AF8), size: 22),
+                icon: const Icon(
+                  Icons.beach_access_rounded,
+                  color: Color(0xFF7A5AF8),
+                  size: 22,
+                ),
               ),
               IconButton(
                 tooltip: 'Leaderboard',
@@ -537,7 +551,12 @@ class _AdimeStudentAttdance_screenState
   // 🧰 FILTERS — one "Filter" button → side panel (web) / bottom sheet (phone)
   //   groups on the left, options on the right (same look as Students screen)
   // =====================================================================
-  static const List<String> _classNames = ['All Students', 'English Class', 'Hindi Class', "Let's Club"];
+  static const List<String> _classNames = [
+    'All Students',
+    'English Class',
+    'Hindi Class',
+    "Let's Club",
+  ];
 
   int get _activeFilters =>
       (selectedCategory != 0 ? 1 : 0) +
@@ -548,7 +567,11 @@ class _AdimeStudentAttdance_screenState
       (selectedStatus != 'All' ? 1 : 0);
 
   void _clearAllFilters() {
-    final needFetch = selectedCategory != 0 || selectedStage != 'All' || selectedBatch != 'All' || selectedMode != 'All';
+    final needFetch =
+        selectedCategory != 0 ||
+        selectedStage != 'All' ||
+        selectedBatch != 'All' ||
+        selectedMode != 'All';
     setState(() {
       selectedCategory = 0;
       selectedStage = 'All';
@@ -579,20 +602,38 @@ class _AdimeStudentAttdance_screenState
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.tune_rounded, size: 18, color: on ? Colors.white : navy),
+              Icon(
+                Icons.tune_rounded,
+                size: 18,
+                color: on ? Colors.white : navy,
+              ),
               const SizedBox(width: 6),
-              Text('Filter',
-                  style: GoogleFonts.poppins(
-                      color: on ? Colors.white : textColor, fontSize: 12, fontWeight: FontWeight.w700)),
+              Text(
+                'Filter',
+                style: GoogleFonts.poppins(
+                  color: on ? Colors.white : textColor,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
               if (on) ...[
                 const SizedBox(width: 6),
                 Container(
                   width: 20,
                   height: 20,
                   alignment: Alignment.center,
-                  decoration: const BoxDecoration(color: yellow, shape: BoxShape.circle),
-                  child: Text('$n',
-                      style: GoogleFonts.poppins(color: textColor, fontSize: 10, fontWeight: FontWeight.w800)),
+                  decoration: const BoxDecoration(
+                    color: yellow,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    '$n',
+                    style: GoogleFonts.poppins(
+                      color: textColor,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                 ),
               ],
             ],
@@ -605,25 +646,40 @@ class _AdimeStudentAttdance_screenState
   /// Small removable pills under the search bar — only when a filter is on
   Widget _buildAppliedFilters({required bool isWeb}) {
     final pills = <Widget>[];
-    void add(String label, Color c, VoidCallback onRemove) => pills.add(Padding(
-          padding: const EdgeInsets.only(right: 6),
-          child: Container(
-            padding: const EdgeInsets.only(left: 11, right: 4),
-            decoration: BoxDecoration(
-              color: c.withOpacity(.10),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: c.withOpacity(.35)),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Text(label, style: GoogleFonts.poppins(color: c, fontSize: 11, fontWeight: FontWeight.w700)),
+    void add(String label, Color c, VoidCallback onRemove) => pills.add(
+      Padding(
+        padding: const EdgeInsets.only(right: 6),
+        child: Container(
+          padding: const EdgeInsets.only(left: 11, right: 4),
+          decoration: BoxDecoration(
+            color: c.withOpacity(.10),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: c.withOpacity(.35)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: GoogleFonts.poppins(
+                  color: c,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
               InkWell(
                 onTap: onRemove,
                 borderRadius: BorderRadius.circular(20),
-                child: Padding(padding: const EdgeInsets.all(4), child: Icon(Icons.close_rounded, size: 15, color: c)),
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Icon(Icons.close_rounded, size: 15, color: c),
+                ),
               ),
-            ]),
+            ],
           ),
-        ));
+        ),
+      ),
+    );
 
     if (selectedCategory != 0) {
       add(_classNames[selectedCategory], blue, () {
@@ -644,14 +700,21 @@ class _AdimeStudentAttdance_screenState
       });
     }
     if (selectedMode != 'All') {
-      add(selectedMode, selectedMode == 'Offline' ? const Color(0xFFC78B00) : navy, () {
-        setState(() => selectedMode = 'All');
-        fetchAttendanceData();
-      });
+      add(
+        selectedMode,
+        selectedMode == 'Offline' ? const Color(0xFFC78B00) : navy,
+        () {
+          setState(() => selectedMode = 'All');
+          fetchAttendanceData();
+        },
+      );
     }
     if (selectedPractice != 'All') {
-      add(selectedPractice, selectedPractice == 'Practiced' ? success : error,
-          () => setState(() => selectedPractice = 'All'));
+      add(
+        selectedPractice,
+        selectedPractice == 'Practiced' ? success : error,
+        () => setState(() => selectedPractice = 'All'),
+      );
     }
     if (selectedStatus != 'All') {
       add(selectedStatus, navy, () => setState(() => selectedStatus = 'All'));
@@ -670,9 +733,18 @@ class _AdimeStudentAttdance_screenState
             ...pills,
             TextButton(
               onPressed: _clearAllFilters,
-              style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10), minimumSize: const Size(0, 32)),
-              child: Text('Clear all',
-                  style: GoogleFonts.poppins(color: error, fontSize: 11, fontWeight: FontWeight.w700)),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                minimumSize: const Size(0, 32),
+              ),
+              child: Text(
+                'Clear all',
+                style: GoogleFonts.poppins(
+                  color: error,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
           ],
         ),
@@ -694,7 +766,11 @@ class _AdimeStudentAttdance_screenState
       {'key': 'stage', 'title': 'Stage', 'icon': Icons.layers_rounded},
       {'key': 'batch', 'title': 'Class timing', 'icon': Icons.schedule_rounded},
       {'key': 'mode', 'title': 'Online / Offline', 'icon': Icons.wifi_rounded},
-      {'key': 'practice', 'title': 'Speaking practice', 'icon': Icons.record_voice_over_rounded},
+      {
+        'key': 'practice',
+        'title': 'Speaking practice',
+        'icon': Icons.record_voice_over_rounded,
+      },
     ];
 
     bool isSet(String key) {
@@ -712,35 +788,62 @@ class _AdimeStudentAttdance_screenState
       }
     }
 
-    Widget option(String label, bool selected, VoidCallback onTap, {String? count, Color color = navy}) => InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: Row(
-              children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 140),
-                  width: 22,
-                  height: 22,
-                  decoration: BoxDecoration(
-                    color: selected ? color : Colors.transparent,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: selected ? color : const Color(0xFFB7C9D6), width: 1.6),
-                  ),
-                  child: selected ? const Icon(Icons.check_rounded, size: 15, color: Colors.white) : null,
+    Widget option(
+      String label,
+      bool selected,
+      VoidCallback onTap, {
+      String? count,
+      Color color = navy,
+    }) => InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 140),
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                color: selected ? color : Colors.transparent,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: selected ? color : const Color(0xFFB7C9D6),
+                  width: 1.6,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(label,
-                      style: GoogleFonts.poppins(
-                          color: textColor, fontSize: 12.5, fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
-                ),
-                if (count != null)
-                  Text(count, style: GoogleFonts.poppins(color: secondaryText, fontSize: 11.5, fontWeight: FontWeight.w600)),
-              ],
+              ),
+              child: selected
+                  ? const Icon(
+                      Icons.check_rounded,
+                      size: 15,
+                      color: Colors.white,
+                    )
+                  : null,
             ),
-          ),
-        );
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                label,
+                style: GoogleFonts.poppins(
+                  color: textColor,
+                  fontSize: 12.5,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                ),
+              ),
+            ),
+            if (count != null)
+              Text(
+                count,
+                style: GoogleFonts.poppins(
+                  color: secondaryText,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
 
     Widget panel(BuildContext ctx, StateSetter setPanel, bool wide) {
       List<Widget> options() {
@@ -748,44 +851,86 @@ class _AdimeStudentAttdance_screenState
           case 'class':
             return [
               for (int i = 0; i < _classNames.length; i++)
-                option(_classNames[i], dCategory == i, () => setPanel(() => dCategory = i), color: blue),
+                option(
+                  _classNames[i],
+                  dCategory == i,
+                  () => setPanel(() => dCategory = i),
+                  color: blue,
+                ),
             ];
           case 'stage':
             return [
               for (final st in stages)
-                option(st == 'All' ? 'All stages' : st, dStage == st, () => setPanel(() => dStage = st), color: success),
+                option(
+                  st == 'All' ? 'All stages' : st,
+                  dStage == st,
+                  () => setPanel(() => dStage = st),
+                  color: success,
+                ),
             ];
           case 'batch':
             return [
               for (final b in batches)
-                option(b == 'All' ? 'All timings' : b, dBatch == b, () => setPanel(() => dBatch = b),
-                    color: const Color(0xFF7A5AF8)),
+                option(
+                  b == 'All' ? 'All timings' : b,
+                  dBatch == b,
+                  () => setPanel(() => dBatch = b),
+                  color: const Color(0xFF7A5AF8),
+                ),
             ];
           case 'mode':
             return [
               for (final m in modes)
-                option(m == 'All' ? 'Online + Offline' : m, dMode == m, () => setPanel(() => dMode = m),
-                    color: m == 'Offline' ? const Color(0xFFC78B00) : navy),
+                option(
+                  m == 'All' ? 'Online + Offline' : m,
+                  dMode == m,
+                  () => setPanel(() => dMode = m),
+                  color: m == 'Offline' ? const Color(0xFFC78B00) : navy,
+                ),
             ];
           default:
             return [
-              option('Everyone', dPractice == 'All', () => setPanel(() => dPractice = 'All'), count: '$totalCount'),
-              option('Practiced', dPractice == 'Practiced', () => setPanel(() => dPractice = 'Practiced'),
-                  count: '$practicedCount', color: success),
-              option('Not practiced', dPractice == 'Not practiced', () => setPanel(() => dPractice = 'Not practiced'),
-                  count: '${totalCount - practicedCount}', color: error),
+              option(
+                'Everyone',
+                dPractice == 'All',
+                () => setPanel(() => dPractice = 'All'),
+                count: '$totalCount',
+              ),
+              option(
+                'Practiced',
+                dPractice == 'Practiced',
+                () => setPanel(() => dPractice = 'Practiced'),
+                count: '$practicedCount',
+                color: success,
+              ),
+              option(
+                'Not practiced',
+                dPractice == 'Not practiced',
+                () => setPanel(() => dPractice = 'Not practiced'),
+                count: '${totalCount - practicedCount}',
+                color: error,
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
-                child: Text('Counts are for the list loaded now',
-                    style: GoogleFonts.poppins(color: secondaryText, fontSize: 10)),
+                child: Text(
+                  'Counts are for the list loaded now',
+                  style: GoogleFonts.poppins(
+                    color: secondaryText,
+                    fontSize: 10,
+                  ),
+                ),
               ),
             ];
         }
       }
 
-      final draftCount = [dCategory != 0, dStage != 'All', dBatch != 'All', dMode != 'All', dPractice != 'All']
-          .where((e) => e)
-          .length;
+      final draftCount = [
+        dCategory != 0,
+        dStage != 'All',
+        dBatch != 'All',
+        dMode != 'All',
+        dPractice != 'All',
+      ].where((e) => e).length;
 
       return Column(
         children: [
@@ -799,10 +944,21 @@ class _AdimeStudentAttdance_screenState
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Filters',
-                          style: GoogleFonts.poppins(color: textColor, fontSize: 17, fontWeight: FontWeight.w700)),
-                      Text('Student attendance • ${DateFormat('d MMM yyyy').format(selectedDate)}',
-                          style: GoogleFonts.poppins(color: secondaryText, fontSize: 10.5)),
+                      Text(
+                        'Filters',
+                        style: GoogleFonts.poppins(
+                          color: textColor,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        'Student attendance • ${DateFormat('d MMM yyyy').format(selectedDate)}',
+                        style: GoogleFonts.poppins(
+                          color: secondaryText,
+                          fontSize: 10.5,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -810,15 +966,20 @@ class _AdimeStudentAttdance_screenState
                   onPressed: draftCount == 0
                       ? null
                       : () => setPanel(() {
-                            dCategory = 0;
-                            dStage = 'All';
-                            dBatch = 'All';
-                            dMode = 'All';
-                            dPractice = 'All';
-                          }),
-                  child: Text('Clear all',
-                      style: GoogleFonts.poppins(
-                          color: draftCount == 0 ? secondaryText : error, fontSize: 12, fontWeight: FontWeight.w700)),
+                          dCategory = 0;
+                          dStage = 'All';
+                          dBatch = 'All';
+                          dMode = 'All';
+                          dPractice = 'All';
+                        }),
+                  child: Text(
+                    'Clear all',
+                    style: GoogleFonts.poppins(
+                      color: draftCount == 0 ? secondaryText : error,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
                 IconButton(
                   onPressed: () => Navigator.of(ctx).pop(),
@@ -839,33 +1000,55 @@ class _AdimeStudentAttdance_screenState
                     children: [
                       for (final g in groups)
                         InkWell(
-                          onTap: () => setPanel(() => active = g['key'] as String),
+                          onTap: () =>
+                              setPanel(() => active = g['key'] as String),
                           child: Container(
                             padding: const EdgeInsets.fromLTRB(12, 15, 10, 15),
                             decoration: BoxDecoration(
-                              color: active == g['key'] ? cardColor : Colors.transparent,
+                              color: active == g['key']
+                                  ? cardColor
+                                  : Colors.transparent,
                               border: Border(
-                                left: BorderSide(color: active == g['key'] ? navy : Colors.transparent, width: 4),
+                                left: BorderSide(
+                                  color: active == g['key']
+                                      ? navy
+                                      : Colors.transparent,
+                                  width: 4,
+                                ),
                               ),
                             ),
                             child: Row(
                               children: [
-                                Icon(g['icon'] as IconData,
-                                    size: 16, color: active == g['key'] ? navy : secondaryText),
+                                Icon(
+                                  g['icon'] as IconData,
+                                  size: 16,
+                                  color: active == g['key']
+                                      ? navy
+                                      : secondaryText,
+                                ),
                                 const SizedBox(width: 7),
                                 Expanded(
-                                  child: Text(g['title'] as String,
-                                      style: GoogleFonts.poppins(
-                                        color: active == g['key'] ? textColor : secondaryText,
-                                        fontSize: 12,
-                                        fontWeight: active == g['key'] ? FontWeight.w700 : FontWeight.w600,
-                                      )),
+                                  child: Text(
+                                    g['title'] as String,
+                                    style: GoogleFonts.poppins(
+                                      color: active == g['key']
+                                          ? textColor
+                                          : secondaryText,
+                                      fontSize: 12,
+                                      fontWeight: active == g['key']
+                                          ? FontWeight.w700
+                                          : FontWeight.w600,
+                                    ),
+                                  ),
                                 ),
                                 if (isSet(g['key'] as String))
                                   Container(
                                     width: 8,
                                     height: 8,
-                                    decoration: const BoxDecoration(color: navy, shape: BoxShape.circle),
+                                    decoration: const BoxDecoration(
+                                      color: navy,
+                                      shape: BoxShape.circle,
+                                    ),
                                   ),
                               ],
                             ),
@@ -875,25 +1058,44 @@ class _AdimeStudentAttdance_screenState
                   ),
                 ),
                 Expanded(
-                  child: ListView(padding: const EdgeInsets.symmetric(vertical: 6), children: options()),
+                  child: ListView(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    children: options(),
+                  ),
                 ),
               ],
             ),
           ),
           Container(
-            padding: EdgeInsets.fromLTRB(16, 12, 16, 12 + MediaQuery.of(ctx).padding.bottom),
-            decoration: const BoxDecoration(border: Border(top: BorderSide(color: borderColor))),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              12,
+              16,
+              12 + MediaQuery.of(ctx).padding.bottom,
+            ),
+            decoration: const BoxDecoration(
+              border: Border(top: BorderSide(color: borderColor)),
+            ),
             child: Row(
               children: [
                 Expanded(
-                  child: Text(draftCount == 0 ? 'No filter' : '$draftCount ${draftCount == 1 ? 'filter' : 'filters'} on',
-                      style: GoogleFonts.poppins(color: secondaryText, fontSize: 12, fontWeight: FontWeight.w600)),
+                  child: Text(
+                    draftCount == 0
+                        ? 'No filter'
+                        : '$draftCount ${draftCount == 1 ? 'filter' : 'filters'} on',
+                    style: GoogleFonts.poppins(
+                      color: secondaryText,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
                 SizedBox(
                   height: 46,
                   child: ElevatedButton(
                     onPressed: () {
-                      final needFetch = dCategory != selectedCategory ||
+                      final needFetch =
+                          dCategory != selectedCategory ||
                           dStage != selectedStage ||
                           dBatch != selectedBatch ||
                           dMode != selectedMode;
@@ -912,9 +1114,17 @@ class _AdimeStudentAttdance_screenState
                       foregroundColor: Colors.white,
                       elevation: 0,
                       padding: const EdgeInsets.symmetric(horizontal: 26),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
-                    child: Text('Show results', style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w700)),
+                    child: Text(
+                      'Show results',
+                      style: GoogleFonts.poppins(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -940,13 +1150,17 @@ class _AdimeStudentAttdance_screenState
             child: SizedBox(
               width: 470,
               height: double.infinity,
-              child: SafeArea(child: StatefulBuilder(builder: (c, sp) => panel(c, sp, true))),
+              child: SafeArea(
+                child: StatefulBuilder(builder: (c, sp) => panel(c, sp, true)),
+              ),
             ),
           ),
         ),
         transitionBuilder: (ctx, anim, _, child) => SlideTransition(
-          position: Tween(begin: const Offset(1, 0), end: Offset.zero)
-              .animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
+          position: Tween(
+            begin: const Offset(1, 0),
+            end: Offset.zero,
+          ).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
           child: child,
         ),
       );
@@ -955,7 +1169,9 @@ class _AdimeStudentAttdance_screenState
         context: context,
         isScrollControlled: true,
         backgroundColor: cardColor,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        ),
         builder: (ctx) => SizedBox(
           height: MediaQuery.of(ctx).size.height * .8,
           child: StatefulBuilder(builder: (c, sp) => panel(c, sp, false)),
@@ -1039,7 +1255,9 @@ class _AdimeStudentAttdance_screenState
   String _fmtTime(dynamic iso) {
     if (iso == null) return '';
     try {
-      return DateFormat('hh:mm a').format(DateTime.parse(iso.toString()).toLocal());
+      return DateFormat(
+        'hh:mm a',
+      ).format(DateTime.parse(iso.toString()).toLocal());
     } catch (_) {
       return '';
     }
@@ -1049,6 +1267,43 @@ class _AdimeStudentAttdance_screenState
     if (v is int) return v;
     if (v is double) return v.toInt();
     return int.tryParse('${v ?? ''}') ?? 0;
+  }
+
+  /// 📞 Open the phone dialer with this number
+  Future<void> _callStudent(String phone) async {
+    final digits = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (digits.length < 10) return;
+    final ok = await launchUrl(Uri(scheme: 'tel', path: digits));
+    if (!ok) {
+      Get.snackbar(
+        'Could not call',
+        'Please dial $phone manually.',
+        backgroundColor: error,
+        colorText: Colors.white,
+        snackPosition: SnackPosition.BOTTOM,
+      );
+    }
+  }
+
+  /// Small green phone button shown next to a student's number
+  Widget _callIcon(String phone) {
+    final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.length < 10) return const SizedBox.shrink();
+    return Tooltip(
+      message: 'Call $phone',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(6),
+        onTap: () => _callStudent(phone),
+        child: Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: success.withOpacity(.10),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: const Icon(Icons.call_rounded, size: 12, color: success),
+        ),
+      ),
+    );
   }
 
   // =====================================================================
@@ -1077,7 +1332,10 @@ class _AdimeStudentAttdance_screenState
               borderRadius: BorderRadius.circular(14),
               onTap: () => _openBatchSheet(b),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: cardColor,
                   borderRadius: BorderRadius.circular(14),
@@ -1090,7 +1348,11 @@ class _AdimeStudentAttdance_screenState
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.schedule_rounded, size: 13, color: navy),
+                        const Icon(
+                          Icons.schedule_rounded,
+                          size: 13,
+                          color: navy,
+                        ),
                         const SizedBox(width: 4),
                         Text(
                           BatchSlots.shortOf(b['batch'], fallback: 'No timing'),
@@ -1140,37 +1402,52 @@ class _AdimeStudentAttdance_screenState
 
     final sections = <List<dynamic>>[
       ['On time', listOf('present'), success, Icons.check_circle_rounded],
-      ['Late', [...listOf('late'), ...listOf('partial')], const Color(0xFFC78B00), Icons.schedule_rounded],
+      [
+        'Late',
+        [...listOf('late'), ...listOf('partial')],
+        const Color(0xFFC78B00),
+        Icons.schedule_rounded,
+      ],
       ['Absent', listOf('absent'), error, Icons.cancel_rounded],
-      ['Came from another timing', listOf('fromOther'), blue, Icons.login_rounded],
-      ['Attended another timing (counted)', listOf('elsewhere'), navy, Icons.swap_horiz_rounded],
+      [
+        'Came from another timing',
+        listOf('fromOther'),
+        blue,
+        Icons.login_rounded,
+      ],
+      [
+        'Attended another timing (counted)',
+        listOf('elsewhere'),
+        navy,
+        Icons.swap_horiz_rounded,
+      ],
     ];
 
     Widget stat(String t, int v, Color col) => Expanded(
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            decoration: BoxDecoration(
-              color: col.withOpacity(.10),
-              borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        decoration: BoxDecoration(
+          color: col.withOpacity(.10),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          children: [
+            Text(
+              '$v',
+              style: GoogleFonts.poppins(
+                color: col,
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+              ),
             ),
-            child: Column(
-              children: [
-                Text(
-                  '$v',
-                  style: GoogleFonts.poppins(
-                    color: col,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                Text(
-                  t,
-                  style: GoogleFonts.poppins(color: secondaryText, fontSize: 9.5),
-                ),
-              ],
+            Text(
+              t,
+              style: GoogleFonts.poppins(color: secondaryText, fontSize: 9.5),
             ),
-          ),
-        );
+          ],
+        ),
+      ),
+    );
 
     Get.bottomSheet(
       Container(
@@ -1212,7 +1489,11 @@ class _AdimeStudentAttdance_screenState
               children: [
                 stat('On time', _n(c['present']), success),
                 const SizedBox(width: 6),
-                stat('Late', _n(c['late']) + _n(c['partial']), const Color(0xFFC78B00)),
+                stat(
+                  'Late',
+                  _n(c['late']) + _n(c['partial']),
+                  const Color(0xFFC78B00),
+                ),
                 const SizedBox(width: 6),
                 stat('Absent', _n(c['absent']), error),
                 const SizedBox(width: 6),
@@ -1230,7 +1511,11 @@ class _AdimeStudentAttdance_screenState
                         padding: const EdgeInsets.only(top: 12, bottom: 6),
                         child: Row(
                           children: [
-                            Icon(sec[3] as IconData, size: 16, color: sec[2] as Color),
+                            Icon(
+                              sec[3] as IconData,
+                              size: 16,
+                              color: sec[2] as Color,
+                            ),
                             const SizedBox(width: 6),
                             Text(
                               '${sec[0]} • ${(sec[1] as List).length}',
@@ -1243,7 +1528,8 @@ class _AdimeStudentAttdance_screenState
                           ],
                         ),
                       ),
-                      for (final p in (sec[1] as List).cast<Map<String, dynamic>>())
+                      for (final p
+                          in (sec[1] as List).cast<Map<String, dynamic>>())
                         _batchPersonRow(p, sec[0] as String),
                     ],
                 ],
@@ -1264,7 +1550,8 @@ class _AdimeStudentAttdance_screenState
     if (group.startsWith('Came from')) {
       detail = 'Own: ${BatchSlots.shortOf(p['ownBatch'], fallback: 'not set')}';
     } else if (group.startsWith('Attended another')) {
-      detail = 'Joined ${BatchSlots.shortOf(p['joinedBatch'], fallback: 'another timing')}';
+      detail =
+          'Joined ${BatchSlots.shortOf(p['joinedBatch'], fallback: 'another timing')}';
     } else if (group == 'Absent') {
       detail = 'Not joined';
     } else {
@@ -1302,9 +1589,18 @@ class _AdimeStudentAttdance_screenState
                   ),
                 ),
                 if (phone.isNotEmpty)
-                  Text(
-                    phone,
-                    style: GoogleFonts.poppins(color: secondaryText, fontSize: 9.5),
+                  Row(
+                    children: [
+                      Text(
+                        phone,
+                        style: GoogleFonts.poppins(
+                          color: secondaryText,
+                          fontSize: 9.5,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      _callIcon(phone),
+                    ],
                   ),
               ],
             ),
@@ -1494,12 +1790,18 @@ class _AdimeStudentAttdance_screenState
                             ],
                           ),
                           if (phone.isNotEmpty)
-                            Text(
-                              phone,
-                              style: GoogleFonts.poppins(
-                                color: secondaryText,
-                                fontSize: 10,
-                              ),
+                            Row(
+                              children: [
+                                Text(
+                                  phone,
+                                  style: GoogleFonts.poppins(
+                                    color: secondaryText,
+                                    fontSize: 10,
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                                _callIcon(phone),
+                              ],
                             ),
                           const SizedBox(height: 8),
                           Row(
@@ -1594,12 +1896,21 @@ class _AdimeStudentAttdance_screenState
       ),
       child: Row(
         children: [
-          const Icon(Icons.beach_access_rounded, color: Color(0xFF7A5AF8), size: 20),
+          const Icon(
+            Icons.beach_access_rounded,
+            color: Color(0xFF7A5AF8),
+            size: 20,
+          ),
           const SizedBox(width: 9),
           Expanded(
             child: Text(
               '$title — holiday${who == 'trainers' ? ' (trainers only)' : ''}. Students who did not come are shown as Holiday, not Absent. Anyone who joined is still counted.',
-              style: GoogleFonts.poppins(color: const Color(0xFF4A3AA8), fontSize: 10.5, fontWeight: FontWeight.w600, height: 1.35),
+              style: GoogleFonts.poppins(
+                color: const Color(0xFF4A3AA8),
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                height: 1.35,
+              ),
             ),
           ),
         ],
@@ -1609,13 +1920,25 @@ class _AdimeStudentAttdance_screenState
 
   /// ⏱️ Every join / leave of today: "05:34 AM → 05:50 AM (16 min)"
   void _showTimeline(String name, dynamic student) {
-    final List raw = student['sessions'] is List ? student['sessions'] : const [];
-    final bool isOnline = (student['userMode'] ?? student['mode'] ?? '').toString().toLowerCase() == 'online';
-    final String inTime = _fmtTime(student['joinedAt'] ?? student['firstJoinAt'] ?? student['markedAt']);
+    final List raw = student['sessions'] is List
+        ? student['sessions']
+        : const [];
+    final bool isOnline =
+        (student['userMode'] ?? student['mode'] ?? '')
+            .toString()
+            .toLowerCase() ==
+        'online';
+    final String inTime = _fmtTime(
+      student['joinedAt'] ?? student['firstJoinAt'] ?? student['markedAt'],
+    );
     final int lateBy = _n(student['lateByMinutes']);
-    final int total = _n(student['totalMinutesSpent'] ?? student['totalMinutes']);
+    final int total = _n(
+      student['totalMinutesSpent'] ?? student['totalMinutes'],
+    );
     final String batch = BatchSlots.shortOf(
-      (student['studentBatch']?.toString().isNotEmpty == true) ? student['studentBatch'] : student['batchTime'],
+      (student['studentBatch']?.toString().isNotEmpty == true)
+          ? student['studentBatch']
+          : student['batchTime'],
       fallback: '',
     );
 
@@ -1635,28 +1958,51 @@ class _AdimeStudentAttdance_screenState
       final b = parse(m['out']);
       if (a == null) continue;
       final mins = (b ?? DateTime.now()).difference(a).inMinutes;
-      rows.add(Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Row(
-          children: [
-            Container(
-              width: 24,
-              height: 24,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: navy.withOpacity(.10), shape: BoxShape.circle),
-              child: Text('${i + 1}', style: GoogleFonts.poppins(color: navy, fontSize: 10, fontWeight: FontWeight.w800)),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                '${DateFormat('hh:mm a').format(a)}  →  ${b == null ? 'still in class' : DateFormat('hh:mm a').format(b)}',
-                style: GoogleFonts.poppins(color: textColor, fontSize: 12.5, fontWeight: FontWeight.w600),
+      rows.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(
+            children: [
+              Container(
+                width: 24,
+                height: 24,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: navy.withOpacity(.10),
+                  shape: BoxShape.circle,
+                ),
+                child: Text(
+                  '${i + 1}',
+                  style: GoogleFonts.poppins(
+                    color: navy,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
               ),
-            ),
-            Text('$mins min', style: GoogleFonts.poppins(color: secondaryText, fontSize: 11, fontWeight: FontWeight.w600)),
-          ],
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '${DateFormat('hh:mm a').format(a)}  →  ${b == null ? 'still in class' : DateFormat('hh:mm a').format(b)}',
+                  style: GoogleFonts.poppins(
+                    color: textColor,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Text(
+                '$mins min',
+                style: GoogleFonts.poppins(
+                  color: secondaryText,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
         ),
-      ));
+      );
     }
 
     Get.bottomSheet(
@@ -1673,28 +2019,65 @@ class _AdimeStudentAttdance_screenState
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Center(
-                child: Container(width: 40, height: 4, decoration: BoxDecoration(color: borderColor, borderRadius: BorderRadius.circular(4))),
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: borderColor,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
               ),
               const SizedBox(height: 14),
-              Text(name, style: GoogleFonts.poppins(color: textColor, fontSize: 16, fontWeight: FontWeight.w700)),
+              Text(
+                name,
+                style: GoogleFonts.poppins(
+                  color: textColor,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
               const SizedBox(height: 2),
               Text(
                 [
                   if (batch.isNotEmpty) 'Class $batch',
-                  if (inTime.isNotEmpty) '${isOnline ? 'First joined' : 'GPS check-in'} $inTime',
+                  if (inTime.isNotEmpty)
+                    '${isOnline ? 'First joined' : 'GPS check-in'} $inTime',
                   lateBy > 0 ? '$lateBy min late' : 'on time',
                   if (isOnline) '$total min in class',
                 ].join(' • '),
-                style: GoogleFonts.poppins(color: lateBy > 0 ? const Color(0xFFC78B00) : success, fontSize: 11.5, fontWeight: FontWeight.w600),
+                style: GoogleFonts.poppins(
+                  color: lateBy > 0 ? const Color(0xFFC78B00) : success,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               const SizedBox(height: 14),
               if (!isOnline)
-                Text('Offline class — attendance is the GPS check-in time (minutes are not counted).',
-                    style: GoogleFonts.poppins(color: secondaryText, fontSize: 11.5))
+                Text(
+                  'Offline class — attendance is the GPS check-in time (minutes are not counted).',
+                  style: GoogleFonts.poppins(
+                    color: secondaryText,
+                    fontSize: 11.5,
+                  ),
+                )
               else if (rows.isEmpty)
-                Text('No join/leave details for this day.', style: GoogleFonts.poppins(color: secondaryText, fontSize: 11.5))
+                Text(
+                  'No join/leave details for this day.',
+                  style: GoogleFonts.poppins(
+                    color: secondaryText,
+                    fontSize: 11.5,
+                  ),
+                )
               else ...[
-                Text('In class', style: GoogleFonts.poppins(color: secondaryText, fontSize: 11, fontWeight: FontWeight.w700)),
+                Text(
+                  'In class',
+                  style: GoogleFonts.poppins(
+                    color: secondaryText,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 const SizedBox(height: 8),
                 ...rows,
               ],
@@ -1975,11 +2358,15 @@ class _AdimeStudentAttdance_screenState
     final bool practiced = student['practiced'] == true;
     final int rating = _n(student['practiceRating']);
     // ⏱️ First join (online) / GPS check-in time (offline)
-    final String inTime = _fmtTime(student['joinedAt'] ?? student['firstJoinAt'] ?? student['markedAt']);
+    final String inTime = _fmtTime(
+      student['joinedAt'] ?? student['firstJoinAt'] ?? student['markedAt'],
+    );
     final bool liveNow = student['inClassNow'] == true;
     // ⏰ minutes after the on-time limit (class start + 7 min)
     final int lateBy = _n(student['lateByMinutes']);
-    final String arrival = inTime.isEmpty ? '' : (lateBy > 0 ? ' • ${lateBy}m late' : ' • on time');
+    final String arrival = inTime.isEmpty
+        ? ''
+        : (lateBy > 0 ? ' • ${lateBy}m late' : ' • on time');
 
     Color statusColor = success;
     if (status == 'Partial' || status == 'Late') {
@@ -2067,7 +2454,7 @@ class _AdimeStudentAttdance_screenState
                 const SizedBox(height: 4),
                 Row(
                   children: [
-                    Expanded(
+                    Flexible(
                       child: Text(
                         phone,
                         maxLines: 1,
@@ -2079,6 +2466,9 @@ class _AdimeStudentAttdance_screenState
                         ),
                       ),
                     ),
+                    const SizedBox(width: 5),
+                    _callIcon(phone), // 📞 tap → phone dialer
+                    const Spacer(),
                     const SizedBox(width: 5),
                     InkWell(
                       borderRadius: BorderRadius.circular(6),
@@ -2106,7 +2496,9 @@ class _AdimeStudentAttdance_screenState
                             const SizedBox(width: 3),
                             Text(
                               practiced
-                                  ? (rating > 0 ? 'Practiced ★$rating' : 'Practiced')
+                                  ? (rating > 0
+                                        ? 'Practiced ★$rating'
+                                        : 'Practiced')
                                   : 'No practice',
                               style: GoogleFonts.poppins(
                                 color: practiced ? success : secondaryText,
@@ -2123,48 +2515,60 @@ class _AdimeStudentAttdance_screenState
                 const SizedBox(height: 6),
                 InkWell(
                   borderRadius: BorderRadius.circular(6),
-                  onTap: inTime.isEmpty ? null : () => _showTimeline(name, student),
+                  onTap: inTime.isEmpty
+                      ? null
+                      : () => _showTimeline(name, student),
                   child: Row(
-                  children: [
-                    _smallBadge(mode, modeColor),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.schedule_rounded,
-                            size: 12,
-                            color: totalMins > 0 ? success : secondaryText,
-                          ),
-                          const SizedBox(width: 3),
-                          Flexible(
-                            child: Text(
-                              (isOnline ? '$totalMins/90m • $batch' : batch) +
-                                  (inTime.isNotEmpty
-                                      ? (isOnline ? ' • In $inTime' : ' • GPS $inTime')
-                                      : '') +
-                                  arrival +
-                                  (status == 'Holiday' ? ' • ${student['holiday'] ?? 'Holiday'}' : '') +
-                                  (liveNow ? ' • Live' : ''),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.poppins(
-                                color: totalMins > 0 ? success : secondaryText,
-                                fontSize: 9,
-                                fontWeight: FontWeight.w600,
+                    children: [
+                      _smallBadge(mode, modeColor),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.schedule_rounded,
+                              size: 12,
+                              color: totalMins > 0 ? success : secondaryText,
+                            ),
+                            const SizedBox(width: 3),
+                            Flexible(
+                              child: Text(
+                                (isOnline ? '$totalMins/90m • $batch' : batch) +
+                                    (inTime.isNotEmpty
+                                        ? (isOnline
+                                              ? ' • In $inTime'
+                                              : ' • GPS $inTime')
+                                        : '') +
+                                    arrival +
+                                    (status == 'Holiday'
+                                        ? ' • ${student['holiday'] ?? 'Holiday'}'
+                                        : '') +
+                                    (liveNow ? ' • Live' : ''),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.poppins(
+                                  color: totalMins > 0
+                                      ? success
+                                      : secondaryText,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    if (inTime.isNotEmpty) ...[
-                      const SizedBox(width: 4),
-                      const Icon(Icons.timeline_rounded, size: 13, color: secondaryText),
+                      if (inTime.isNotEmpty) ...[
+                        const SizedBox(width: 4),
+                        const Icon(
+                          Icons.timeline_rounded,
+                          size: 13,
+                          color: secondaryText,
+                        ),
+                      ],
                     ],
-                  ],
-                ),
+                  ),
                 ),
               ],
             ),

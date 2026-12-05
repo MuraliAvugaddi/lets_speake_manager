@@ -11,6 +11,7 @@ import 'package:intl/intl.dart';
 import 'package:lets_speake_manager/Api/ApiendPoints.dart';
 import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
 import 'package:socket_io_client/socket_io_client.dart' as IO;
+import 'package:url_launcher/url_launcher.dart';
 
 class AdminFeedbackScreen extends StatefulWidget {
   const AdminFeedbackScreen({super.key});
@@ -51,8 +52,10 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
   bool isLoading = true;
   List<dynamic> feedbackList = [];
   Timer? _autoRefreshTimer; // safety net if a live message is missed
-  IO.Socket? _socket; // ⚡ live: new feedback appears the moment a student sends it
-  final Set<String> _freshIds = <String>{}; // just arrived → highlighted for a few seconds
+  IO.Socket?
+  _socket; // ⚡ live: new feedback appears the moment a student sends it
+  final Set<String> _freshIds =
+      <String>{}; // just arrived → highlighted for a few seconds
 
   String filterMode = "all"; // 'all', 'online', 'offline'
   DateTime? selectedDate; // null means 'All Dates'
@@ -77,7 +80,8 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
     try {
       // Socket.IO connects to the server root, not ".../api"
       final uri = Uri.parse(ApiEndpoints.baseUrl);
-      final host = "${uri.scheme}://${uri.host}${uri.hasPort ? ':${uri.port}' : ''}";
+      final host =
+          "${uri.scheme}://${uri.host}${uri.hasPort ? ':${uri.port}' : ''}";
       final s = IO.io(
         host,
         IO.OptionBuilder()
@@ -96,7 +100,9 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
       s.on('feedback_deleted', (data) {
         if (!mounted || data is! Map) return;
         final id = (data['id'] ?? '').toString();
-        setState(() => feedbackList.removeWhere((f) => f['_id']?.toString() == id));
+        setState(
+          () => feedbackList.removeWhere((f) => f['_id']?.toString() == id),
+        );
       });
       _socket = s;
     } catch (e) {
@@ -106,7 +112,9 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
 
   void _onFeedbackNew(dynamic data) {
     if (!mounted) return;
-    final fb = data is Map && data['feedback'] is Map ? Map<String, dynamic>.from(data['feedback']) : null;
+    final fb = data is Map && data['feedback'] is Map
+        ? Map<String, dynamic>.from(data['feedback'])
+        : null;
     if (fb == null) {
       fetchFeedbacks(silent: true);
       return;
@@ -117,8 +125,11 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
     // Respect the filters on screen
     final mode = (fb['mode'] ?? '').toString().toLowerCase();
     final modeOk = filterMode == 'all' || mode == filterMode;
-    final created = DateTime.tryParse((fb['createdAt'] ?? '').toString())?.toLocal();
-    final dateOk = selectedDate == null ||
+    final created = DateTime.tryParse(
+      (fb['createdAt'] ?? '').toString(),
+    )?.toLocal();
+    final dateOk =
+        selectedDate == null ||
         (created != null &&
             created.year == selectedDate!.year &&
             created.month == selectedDate!.month &&
@@ -169,7 +180,8 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
     String? token = box.read('token');
 
     // _t = cache-buster: the browser must always fetch the newest list
-    String queryParams = "?mode=$filterMode&_t=${DateTime.now().millisecondsSinceEpoch}";
+    String queryParams =
+        "?mode=$filterMode&_t=${DateTime.now().millisecondsSinceEpoch}";
     if (selectedDate != null) {
       final String formattedDate = DateFormat(
         'yyyy-MM-dd',
@@ -266,6 +278,55 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
     }
   }
 
+  // 📞 Call the student directly from the feedback card
+  Future<void> _callStudent(String phone) async {
+    final digits = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (digits.length < 10) return;
+    HapticFeedback.selectionClick();
+    final ok = await launchUrl(Uri(scheme: 'tel', path: digits));
+    if (!ok) {
+      Get.snackbar(
+        'Could not open dialer',
+        'Please dial $phone manually.',
+        backgroundColor: alertRed,
+        colorText: Colors.white,
+        snackPosition: SnackPosition.TOP,
+        margin: const EdgeInsets.all(16),
+        borderRadius: 12,
+      );
+    }
+  }
+
+  Widget _callIcon(String phone) {
+    final digits = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (digits.length < 10) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(left: 5),
+      child: Tooltip(
+        message: 'Call $phone',
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () => _callStudent(phone),
+            borderRadius: BorderRadius.circular(6),
+            child: Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: successGreen.withOpacity(.10),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: const Icon(
+                Icons.call_rounded,
+                color: successGreen,
+                size: 12,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   double get averageRating {
     if (feedbackList.isEmpty) return 0.0;
     double total = 0;
@@ -288,12 +349,7 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
           height: isWeb ? 60 : 54,
           decoration: const BoxDecoration(
             color: cardColor,
-            border: Border(
-              bottom: BorderSide(
-                color: borderColor,
-                width: 1,
-              ),
-            ),
+            border: Border(bottom: BorderSide(color: borderColor, width: 1)),
           ),
           child: Row(
             children: [
@@ -309,7 +365,8 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
                       minHeight: 42,
                     ),
                     splashRadius: 20,
-                    icon: AdminMenuIcon(Icons.menu_rounded,
+                    icon: AdminMenuIcon(
+                      Icons.menu_rounded,
                       color: textColor,
                       size: 25,
                     ),
@@ -869,7 +926,10 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
       decoration: BoxDecoration(
         color: isFresh ? const Color(0xFFEFFBF6) : cardColor,
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: isFresh ? successGreen : borderColor, width: isFresh ? 1.5 : 1),
+        border: Border.all(
+          color: isFresh ? successGreen : borderColor,
+          width: isFresh ? 1.5 : 1,
+        ),
         boxShadow: const [
           BoxShadow(
             color: Color(0x08155A88),
@@ -916,15 +976,22 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
                       ),
                     ),
                     if (phone.isNotEmpty)
-                      Text(
-                        phone,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.poppins(
-                          color: secondaryText,
-                          fontSize: 8.5,
-                          fontWeight: FontWeight.w500,
-                        ),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              phone,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.poppins(
+                                color: secondaryText,
+                                fontSize: 8.5,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                          _callIcon(phone),
+                        ],
                       ),
                   ],
                 ),
