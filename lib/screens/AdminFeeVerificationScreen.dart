@@ -63,6 +63,14 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
   List<dynamic> pendingStudents = [];
   List<dynamic> historyStudents = [];
 
+  // 📅 History by month: '' = this month (live). On the 1st the live list starts
+  // empty for the new month; a past month (Dec, Nov …) shows its saved screenshots.
+  String historyMonth = '';
+  List<Map<String, dynamic>> historyMonths = [];
+  List<dynamic> pastHistory = [];
+  Map<String, dynamic> pastSummary = {};
+  bool pastLoading = false;
+
   String selectedFilter = 'all';
   String selectedLanguage = 'all'; // all | English | Hindi
   DateTime? selectedDateFilter;
@@ -179,12 +187,118 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
         if (mounted) {
           setState(() {
             historyStudents = data['students'] ?? [];
+            historyMonths = (data['months'] as List? ?? const [])
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList();
           });
         }
       }
     } catch (e) {
       debugPrint('Error fetching fee history: $e');
     }
+  }
+
+  void _showSnack(String text, Color color) {
+    Get.snackbar(
+      'Fee history',
+      text,
+      backgroundColor: color,
+      colorText: Colors.white,
+      snackPosition: SnackPosition.BOTTOM,
+      margin: const EdgeInsets.all(16),
+      borderRadius: 14,
+    );
+  }
+
+  /// 📅 History → a past month (read-only, from the saved monthly records)
+  Future<void> _pickHistoryMonth(Map<String, dynamic> m) async {
+    final key = m['current'] == true ? '' : '${m['monthYear'] ?? ''}';
+    if (key == historyMonth) return;
+    setState(() {
+      historyMonth = key;
+      pastHistory = [];
+      pastSummary = {};
+      pastLoading = key.isNotEmpty;
+    });
+    if (key.isEmpty) return;
+    try {
+      final r = await http
+          .get(
+            Uri.parse('${ApiEndpoints.baseUrl}/fee/history/month?month=$key'),
+            headers: ApiHeaders.auth(),
+          )
+          .timeout(const Duration(seconds: 25));
+      if (!mounted || historyMonth != key) return;
+      if (r.statusCode == 200) {
+        final d = jsonDecode(r.body);
+        setState(() {
+          pastHistory = d['students'] ?? [];
+          pastSummary = d['summary'] is Map ? Map<String, dynamic>.from(d['summary']) : {};
+          pastLoading = false;
+        });
+      } else {
+        setState(() => pastLoading = false);
+        _showSnack('Could not load that month (${r.statusCode})', danger);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => pastLoading = false);
+      _showSnack('Connection error', danger);
+    }
+  }
+
+  Widget _historyMonthBar(bool isMobile) {
+    if (historyMonths.length <= 1 && historyMonth.isEmpty) return const SizedBox.shrink();
+    final s = pastSummary;
+    int n(String k) => int.tryParse('${s[k] ?? 0}') ?? 0;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                const Icon(Icons.calendar_month_rounded, size: 17, color: primary),
+                const SizedBox(width: 6),
+                for (final m in historyMonths)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      label: Text(
+                        m['current'] == true ? '${m['label']} (this month)' : '${m['label']}',
+                        style: GoogleFonts.poppins(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: (m['current'] == true ? historyMonth.isEmpty : historyMonth == '${m['monthYear']}')
+                              ? Colors.white
+                              : textPrimary,
+                        ),
+                      ),
+                      selected: m['current'] == true ? historyMonth.isEmpty : historyMonth == '${m['monthYear']}',
+                      showCheckmark: false,
+                      selectedColor: primary,
+                      backgroundColor: Colors.white,
+                      side: const BorderSide(color: border),
+                      onSelected: (_) => _pickHistoryMonth(m),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (historyMonth.isNotEmpty && !pastLoading && s.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6, left: 2),
+              child: Text(
+                '✅ ${n('paid')} paid  •  💰 ${n('partial')} half  •  ⏳ ${n('pending')} not checked  •  ❌ ${n('notPaid') + n('rejected')} not paid  •  ${feeRupees(s['amount'])} received  (saved month — read only)',
+                style: GoogleFonts.poppins(color: textSecondary, fontSize: 11, fontWeight: FontWeight.w600),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   Future<void> verifyFee(
@@ -1596,7 +1710,8 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
                 }
               },
               itemBuilder: (_) => [
-                if (status == 'verified' || status == 'partial' || _paid(student) > 0)
+                if (student['pastMonth'] != true &&
+                    (status == 'verified' || status == 'partial' || _paid(student) > 0))
                   const PopupMenuItem(
                     value: 'remove',
                     child: Row(
@@ -2004,9 +2119,21 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
                                     isHistory: true,
                                     halfPaid: true,
                                   ),
-                                  _buildStudentList(
-                                    historyStudents,
-                                    isHistory: true,
+                                  // 📅 this month (live) or a saved past month
+                                  Column(
+                                    children: [
+                                      _historyMonthBar(isMobile),
+                                      Expanded(
+                                        child: historyMonth.isNotEmpty && pastLoading
+                                            ? const Center(child: CircularProgressIndicator(color: primary))
+                                            : _buildStudentList(
+                                                historyMonth.isEmpty
+                                                    ? historyStudents
+                                                    : pastHistory.where((s) => '${(s as Map)['feePaymentStatus']}' != 'not_submitted').toList(),
+                                                isHistory: true,
+                                              ),
+                                      ),
+                                    ],
                                   ),
                                   // 🧩 per stage + stream: uploaded / not yet
                                   const FeeStreamStatusView(),

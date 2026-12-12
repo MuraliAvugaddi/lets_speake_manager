@@ -3039,7 +3039,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     ),
                   ]),
                 title('Stage × Stream', Icons.grid_on_rounded),
-                header(['Stage', ..._sections]),
+                header(['Stage', for (final x in _sections) StreamNames.short(x)]), // E1 … E5
                 for (int st = 1; st <= 7; st++)
                   row([
                     cell('Stage $st', flex: 3, bold: true),

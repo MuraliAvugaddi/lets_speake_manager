@@ -20,6 +20,7 @@ import 'package:http/http.dart' as http;
 import 'package:get_storage/get_storage.dart';
 import 'package:lets_speake_manager/Api/ApiendPoints.dart';
 import 'package:lets_speake_manager/Api/api_headers.dart';
+import 'package:lets_speake_manager/Api/stream_names.dart'; // 🧩 A → Stream E1
 import 'package:lets_speake_manager/Api/admin_live.dart';
 import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
 import 'package:lets_speake_manager/rtc/live_room.dart';
@@ -43,7 +44,7 @@ String _title(Map r) {
   final parts = <String>[
     (r['language'] ?? '').toString(),
     _stageLabel((r['stage'] ?? '').toString()),
-    if ((r['section'] ?? '').toString().isNotEmpty) 'Section ${r['section']}',
+    if ((r['section'] ?? '').toString().isNotEmpty) StreamNames.of('${r['section']}'),
   ];
   return parts.where((e) => e.isNotEmpty).join(' • ');
 }

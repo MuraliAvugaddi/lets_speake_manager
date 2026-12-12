@@ -2620,6 +2620,14 @@ class _AdimeStudentAttdance_screenState
                         const Color(0xFFC78B00),
                       ),
                     ],
+                    // 🌍 lives outside India → never "late", joins any timing
+                    if (student['abroad'] == true) ...[
+                      const SizedBox(width: 5),
+                      _smallBadge(
+                        '🌍 Abroad +${student['countryCode'] ?? ''}',
+                        const Color(0xFF0F8C8C),
+                      ),
+                    ],
                     const SizedBox(width: 5),
                     _smallBadge(lang, navy),
                   ],
