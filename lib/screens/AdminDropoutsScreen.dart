@@ -21,6 +21,7 @@ import 'package:lets_speake_manager/Api/api_headers.dart';
 import 'package:lets_speake_manager/Api/admin_live.dart';
 import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:lets_speake_manager/Api/stream_names.dart'; // 🧩 A → Stream E1
 
 const Color _text = Color(0xFF173A52);
 const Color _secondary = Color(0xFF6B8496);
@@ -2847,7 +2848,7 @@ class _AdminDropoutsScreenState extends State<AdminDropoutsScreen>
                             _tag(
                               mode == 'offline'
                                   ? 'Offline'
-                                  : 'Online${section.isNotEmpty && section != 'None' ? ' • Sec $section' : ''}',
+                                  : 'Online${section.isNotEmpty && section != 'None' ? ' • ${StreamNames.of(section)}' : ''}',
                               mode == 'offline' ? _offline : _navy,
                             ),
                             if (pending > 0)
@@ -3335,7 +3336,7 @@ class _AdminDropoutDetailScreenState extends State<AdminDropoutDetailScreen> {
             'Class',
             (drop['mode'] ?? '') == 'offline'
                 ? 'Offline'
-                : 'Online${section.isNotEmpty && section != 'None' ? ' • Section $section' : ''}',
+                : 'Online${section.isNotEmpty && section != 'None' ? ' • ${StreamNames.of(section)}' : ''}',
           ),
           if ((drop['batchTime'] ?? '').toString().isNotEmpty)
             _row('Timing', drop['batchTime'].toString()),

@@ -147,8 +147,8 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
     // SECTION MERGE
     _AdminModule(
       index: 6,
-      title: 'Section Merge',
-      subtitle: 'Merge & manage sections',
+      title: 'Stream Merge',
+      subtitle: 'Merge & manage streams',
       icon: Icons.merge_type_rounded,
       color: teal,
     ),

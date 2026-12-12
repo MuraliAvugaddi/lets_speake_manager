@@ -9,6 +9,7 @@ import 'package:lets_speake_manager/Api/ApiendPoints.dart';
 import 'package:lets_speake_manager/Api/api_headers.dart';
 import 'package:lets_speake_manager/screens/club_access_sheet.dart';
 import 'package:url_launcher/url_launcher.dart'; // 📞 call a student
+import 'package:lets_speake_manager/Api/stream_names.dart'; // 🧩 A → Stream E1
 
 /// 🗣 SPEAKING CLUBS — English Club Stage 1–5 + Hindi Club Stage 1–5.
 ///  • Only students GIVEN ACCESS (by a trainer / admin) see a club.
@@ -720,7 +721,7 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
     final st = '${m['classStage'] ?? ''}'.replaceAll(RegExp(r'[^0-9]'), '');
     final offline = '${m['mode']}' == 'offline';
     final sec = '${m['section'] ?? ''}';
-    return '${st.isEmpty ? '' : 'Class Stage $st • '}${offline ? 'Offline' : (sec.isEmpty ? 'Online' : 'Online Sec $sec')}';
+    return '${st.isEmpty ? '' : 'Class Stage $st • '}${offline ? 'Offline' : (sec.isEmpty ? 'Online' : 'Online ${StreamNames.of(sec)}')}';
   }
 
   /// 📜 who was added / moved / removed — and WHY (the club trainer must write a reason)
@@ -858,7 +859,7 @@ class _AdminClubScreenState extends State<AdminClubScreen> {
         ? 'Offline'
         : (section.isEmpty || section.toLowerCase() == 'none'
               ? 'Online'
-              : 'Online • Sec $section');
+              : 'Online • ${StreamNames.of(section)}');
     final now = r['inClubNow'] == true;
     final name = '${r['name'] ?? 'Student'}';
     return Container(

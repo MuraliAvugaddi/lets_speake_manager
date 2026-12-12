@@ -12,6 +12,8 @@ import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
 import 'package:lets_speake_manager/screens/AdminPromoScreen.dart';
 import 'package:lets_speake_manager/screens/AdminSpecialClassScreen.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:lets_speake_manager/Api/stream_names.dart'; // 🧩 A → Stream E1
+import 'package:lets_speake_manager/screens/fee_tools.dart'; // 💬 chat · 📅 fee history
 
 // =====================================================================
 // 🔎 Student filters (Flipkart / Amazon style)
@@ -1892,6 +1894,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                             ),
                             // 📞 call button (hidden if no valid number)
                             _callIcon(phone),
+                            // 💬 message the student in the app
+                            _chatIcon(user),
                             // 🌐 course badges (English / Hindi)
                             for (final c in _coursesOf(user)) ...[
                               const SizedBox(width: 5),
@@ -1936,6 +1940,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                       size: 19,
                     ),
                     onSelected: (value) {
+                      if (value == 'chat') openStudentChat(user);
+                      if (value == 'fees') showFeeMonthHistory(user);
                       if (value == 'delete') {
                         Get.defaultDialog(
                           title: 'Delete Student?',
@@ -1964,6 +1970,26 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     },
                     itemBuilder: (_) => [
                       PopupMenuItem<String>(
+                        value: 'chat',
+                        child: Row(
+                          children: [
+                            Icon(Icons.forum_rounded, color: accentBlue, size: 18),
+                            const SizedBox(width: 8),
+                            const Text('Message in the app'),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem<String>(
+                        value: 'fees',
+                        child: Row(
+                          children: [
+                            Icon(Icons.calendar_month_rounded, color: accentBlue, size: 18),
+                            const SizedBox(width: 8),
+                            const Text('Fee history (all months)'),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem<String>(
                         value: 'delete',
                         child: Row(
                           children: [
@@ -1988,7 +2014,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 children: [
                   _smallChip(isOnline ? 'Online' : 'Offline', modeColor),
                   if (isOnline && section.isNotEmpty && section != 'None')
-                    _smallChip('Section $section', accentBlue),
+                    _smallChip('${StreamNames.of(section)}', accentBlue),
                   _smallChip(
                     isPaid ? 'Paid' : 'Unpaid',
                     isPaid ? successGreen : alertRed,
@@ -2071,7 +2097,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       if (mode == 'online') {
         for (final sec in (f.sections.toList()..sort())) {
           addPill(
-            'Section $sec',
+            '${StreamNames.of(sec)}',
             accentBlue,
             () => setState(() => f.sections.remove(sec)),
           );
@@ -2273,7 +2299,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       if (isOnline)
         {
           'key': 'section',
-          'title': 'Section',
+          'title': 'Stream',
           'icon': Icons.view_module_rounded,
         },
       {'key': 'fee', 'title': 'Fee status', 'icon': Icons.payments_rounded},
@@ -2366,7 +2392,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             return [
               for (final sec in _sections)
                 _optionTile(
-                  'Section $sec',
+                  '${StreamNames.of(sec)}',
                   countWith('section', (u) => _sectionOf(u) == sec),
                   draft.sections.contains(sec),
                   () => toggle(draft.sections, sec),
@@ -2991,11 +3017,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 ),
               ),
               if (isOnline) ...[
-                title('Section wise', Icons.view_module_rounded),
-                header(['Section', 'English', 'Hindi', 'Total']),
+                title('Stream wise', Icons.view_module_rounded),
+                header(['Stream', 'English', 'Hindi', 'Total']),
                 for (final sec in _sections)
                   row([
-                    cell('Section $sec', flex: 3, bold: true),
+                    cell('${StreamNames.of(sec)}', flex: 3, bold: true),
                     cell(
                       '${count('english', 0, section: sec)}',
                       color: accentBlue,
@@ -3012,7 +3038,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                       onTap: () => pick(section: sec),
                     ),
                   ]),
-                title('Stage × Section', Icons.grid_on_rounded),
+                title('Stage × Stream', Icons.grid_on_rounded),
                 header(['Stage', ..._sections]),
                 for (int st = 1; st <= 7; st++)
                   row([
@@ -3070,6 +3096,31 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Icon(Icons.call_rounded, color: successGreen, size: 12),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // 💬 open the in-app chat with this student (same chat as "Student Chats")
+  Widget _chatIcon(dynamic user) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 5),
+      child: Tooltip(
+        message: 'Message in the app',
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () => openStudentChat(user),
+            borderRadius: BorderRadius.circular(6),
+            child: Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: accentBlue.withOpacity(.10),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Icon(Icons.forum_rounded, color: accentBlue, size: 12),
             ),
           ),
         ),

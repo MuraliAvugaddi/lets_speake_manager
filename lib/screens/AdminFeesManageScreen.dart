@@ -11,6 +11,9 @@ import 'package:lets_speake_manager/Api/api_headers.dart';
 import 'package:lets_speake_manager/Api/admin_live.dart';
 import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:lets_speake_manager/Api/stream_names.dart'; // 🧩 A → Stream E1
+import 'package:lets_speake_manager/screens/fee_tools.dart'; // 📅 fee history · 💬 chat · 🧾 screenshots
+import 'package:lets_speake_manager/screens/fee_stream_status.dart'; // 📊 month report
 
 class AdminFeesManageScreen extends StatefulWidget {
   const AdminFeesManageScreen({super.key});
@@ -280,6 +283,24 @@ class _AdminFeesManageScreenState extends State<AdminFeesManageScreen>
           ],
         ),
         actions: [
+          // 📊 Dec: how many paid / not paid — per stage, stream, online / offline
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: OutlinedButton.icon(
+              onPressed: () => Get.to(() => const FeeMonthReportScreen()),
+              icon: const Icon(Icons.insights_rounded, size: 16),
+              label: Text(
+                isWeb ? 'Month report' : 'Report',
+                style: GoogleFonts.poppins(fontSize: 11.5, fontWeight: FontWeight.w700),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: navy,
+                side: const BorderSide(color: borderColor),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+          ),
           IconButton(
             tooltip: 'Refresh fees',
             onPressed: isLoading ? null : fetchData,
@@ -564,7 +585,7 @@ class _AdminFeesManageScreenState extends State<AdminFeesManageScreen>
     if (selectedStage != 'all') {
       add('Stage ${selectedStage.replaceAll('stage', '')}', successGreen, () => selectedStage = 'all');
     }
-    if (selectedSection != 'all') add('Section $selectedSection', blue, () => selectedSection = 'all');
+    if (selectedSection != 'all') add('${StreamNames.of(selectedSection)}', blue, () => selectedSection = 'all');
     if (selectedFeeFilter != 'all') {
       add(selectedFeeFilter == 'paid' ? 'Paid' : 'Unpaid', selectedFeeFilter == 'paid' ? successGreen : alertRed,
           () => selectedFeeFilter = 'all');
@@ -603,7 +624,7 @@ class _AdminFeesManageScreenState extends State<AdminFeesManageScreen>
       {'key': 'channel', 'title': 'Online / Offline', 'icon': Icons.wifi_rounded},
       {'key': 'language', 'title': 'Language', 'icon': Icons.translate_rounded},
       {'key': 'stage', 'title': 'Stage', 'icon': Icons.layers_rounded},
-      {'key': 'section', 'title': 'Section', 'icon': Icons.view_module_rounded},
+      {'key': 'section', 'title': 'Stream', 'icon': Icons.view_module_rounded},
       {'key': 'fee', 'title': 'Fee status', 'icon': Icons.payments_rounded},
     ];
 
@@ -698,7 +719,7 @@ class _AdminFeesManageScreenState extends State<AdminFeesManageScreen>
             return [
               for (final sec in ['all', 'A', 'B', 'C', 'D', 'E'])
                 option(
-                  sec == 'all' ? 'All sections' : 'Section $sec',
+                  sec == 'all' ? 'All streams' : '${StreamNames.of(sec)}',
                   dSection == sec,
                   countWith('section', (s) => sec == 'all' || (_modeOf(s) == 'online' && _sectionOf(s) == sec)),
                   () => dSection = sec,
@@ -706,7 +727,7 @@ class _AdminFeesManageScreenState extends State<AdminFeesManageScreen>
                 ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
-                child: Text('Sections are for online students',
+                child: Text('Streams are for online students',
                     style: GoogleFonts.poppins(color: secondaryText, fontSize: 10)),
               ),
             ];
@@ -940,6 +961,14 @@ class _AdminFeesManageScreenState extends State<AdminFeesManageScreen>
     final Color statusColor = isPaid ? successGreen : alertRed;
     final Color modeColor = isOnline ? blue : const Color(0xFF9A7500);
 
+    // 💰 how much this student paid this month (₹2,000 + ₹700 → ₹2,700)
+    final int paidAmount = feeMoney(student['feeAmountPaid']);
+    final int dueAmount = feeMoney(student['feeAmountDue']);
+    final String amountText = paidAmount <= 0
+        ? ''
+        : (dueAmount > paidAmount ? '${feeRupees(paidAmount)} of ${feeRupees(dueAmount)}' : feeRupees(paidAmount));
+    final proofs = feeProofsOf(student);
+
     return Container(
       padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(
@@ -967,17 +996,27 @@ class _AdminFeesManageScreenState extends State<AdminFeesManageScreen>
                     Flexible(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.poppins(color: textColor, fontSize: compact ? 11.5 : 12.5, fontWeight: FontWeight.w700))),
                     const SizedBox(width: 6),
                     _miniBadge(isPaid ? 'PAID' : 'UNPAID', statusColor),
+                    if (amountText.isNotEmpty) ...[
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: _miniBadge(
+                          dueAmount > paidAmount ? '$amountText • HALF' : amountText,
+                          dueAmount > paidAmount ? const Color(0xFF7C3AED) : successGreen,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 3),
-                Text(isOnline ? '$phone  •  Online  •  Sec $section' : '$phone  •  Offline center', maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.poppins(color: secondaryText, fontSize: compact ? 8.5 : 9.5, fontWeight: FontWeight.w500)),
+                Text(isOnline ? '$phone  •  Online  •  ${StreamNames.of(section)}' : '$phone  •  Offline center', maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.poppins(color: secondaryText, fontSize: compact ? 8.5 : 9.5, fontWeight: FontWeight.w500)),
               ],
             ),
           ),
           const SizedBox(width: 6),
           if (!compact) ...[
-            _smallActionButton(icon: Icons.chat_rounded, color: const Color(0xFF16A66A), tooltip: 'WhatsApp reminder', onPressed: () => _sendWhatsAppReminder(phone, name)),
+            _smallActionButton(icon: Icons.forum_rounded, color: navy, tooltip: 'Chat in the app', onPressed: () => openStudentChat(student)),
             _smallActionButton(icon: Icons.call_rounded, color: blue, tooltip: 'Call student', onPressed: () => _makePhoneCall(phone)),
+            _moreMenu(student, phone, name, proofs),
             const SizedBox(width: 4),
           ],
           if (compact)
@@ -991,8 +1030,9 @@ class _AdminFeesManageScreenState extends State<AdminFeesManageScreen>
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      _smallActionButton(icon: Icons.chat_rounded, color: const Color(0xFF16A66A), tooltip: 'WhatsApp reminder', onPressed: () => _sendWhatsAppReminder(phone, name)),
+                      _smallActionButton(icon: Icons.forum_rounded, color: navy, tooltip: 'Chat in the app', onPressed: () => openStudentChat(student)),
                       _smallActionButton(icon: Icons.call_rounded, color: blue, tooltip: 'Call student', onPressed: () => _makePhoneCall(phone)),
+                      _moreMenu(student, phone, name, proofs),
                     ],
                   ),
                 ],
@@ -1026,11 +1066,71 @@ class _AdminFeesManageScreenState extends State<AdminFeesManageScreen>
     );
   }
 
+  /// ⋮ 📅 fee history (every month since joining) · 🧾 this month's screenshots · WhatsApp
+  Widget _moreMenu(dynamic student, String phone, String name, List<Map<String, dynamic>> proofs) {
+    return PopupMenuButton<String>(
+      tooltip: 'More',
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 200),
+      icon: const Icon(Icons.more_vert_rounded, color: secondaryText, size: 18),
+      onSelected: (v) async {
+        if (v == 'months') showFeeMonthHistory(student);
+        if (v == 'proofs') showFeeProofs(name: name, proofs: proofs, start: proofs.length - 1);
+        if (v == 'whatsapp') _sendWhatsAppReminder(phone, name);
+        if (v == 'remove' && await showRemovePaymentDialog(student)) fetchData(silent: true);
+      },
+      itemBuilder: (_) => [
+        const PopupMenuItem(
+          value: 'months',
+          child: Row(
+            children: [
+              Icon(Icons.calendar_month_rounded, size: 18, color: navy),
+              SizedBox(width: 8),
+              Text('Fee history (all months)'),
+            ],
+          ),
+        ),
+        if (proofs.isNotEmpty)
+          PopupMenuItem(
+            value: 'proofs',
+            child: Row(
+              children: [
+                const Icon(Icons.image_outlined, size: 18, color: navy),
+                const SizedBox(width: 8),
+                Text(proofs.length > 1 ? 'This month\'s screenshots (${proofs.length})' : 'This month\'s screenshot'),
+              ],
+            ),
+          ),
+        if (feeMoney(student['feeAmountPaid']) > 0 || (student['feeStatus'] ?? '') == 'paid')
+          const PopupMenuItem(
+            value: 'remove',
+            child: Row(
+              children: [
+                Icon(Icons.delete_sweep_rounded, size: 18, color: alertRed),
+                SizedBox(width: 8),
+                Text('Remove approved screenshot'),
+              ],
+            ),
+          ),
+        const PopupMenuItem(
+          value: 'whatsapp',
+          child: Row(
+            children: [
+              Icon(Icons.chat_rounded, size: 18, color: successGreen),
+              SizedBox(width: 8),
+              Text('WhatsApp reminder'),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _miniBadge(String text, Color color) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
       decoration: BoxDecoration(color: color.withOpacity(.09), borderRadius: BorderRadius.circular(6)),
-      child: Text(text, style: GoogleFonts.poppins(color: color, fontSize: 7, fontWeight: FontWeight.w800)),
+      child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.poppins(color: color, fontSize: 7, fontWeight: FontWeight.w800)),
     );
   }
 

@@ -8,6 +8,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:lets_speake_manager/Api/ApiendPoints.dart';
 import 'package:lets_speake_manager/Api/api_headers.dart';
+import 'package:lets_speake_manager/Api/stream_names.dart'; // 🧩 A → Stream E1
 
 /// 📋 Surendra Sir Special Class — who attended and who was absent.
 /// Trainers / Students → Present / Absent → filter by English/Hindi, Online/Offline, Stage.
@@ -512,7 +513,7 @@ class _AdminAssemblyReportScreenState extends State<AdminAssemblyReportScreen> {
       (p['phone'] ?? '').toString(),
       if (present && joined.isNotEmpty) 'joined $joined',
       if (present && minutes > 0) '$minutes min',
-      if (section.isNotEmpty && section != 'None') 'Sec $section',
+      if (section.isNotEmpty && section != 'None') '${StreamNames.of(section)}',
     ].where((s) => s.isNotEmpty).join(' • ');
 
     return Container(

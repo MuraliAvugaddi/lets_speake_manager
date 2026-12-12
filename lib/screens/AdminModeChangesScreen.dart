@@ -20,6 +20,7 @@ import 'package:lets_speake_manager/Api/ApiendPoints.dart';
 import 'package:lets_speake_manager/Api/api_headers.dart';
 import 'package:lets_speake_manager/Api/admin_live.dart';
 import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
+import 'package:lets_speake_manager/Api/stream_names.dart'; // 🧩 A → Stream E1
 
 const Color _text = Color(0xFF173A52);
 const Color _secondary = Color(0xFF6B8496);
@@ -839,7 +840,7 @@ class _AdminModeChangesScreenState extends State<AdminModeChangesScreen>
               if (hindi.isNotEmpty) 'Hindi $hindi',
               if ((r['onlineSection'] ?? '').toString().isNotEmpty &&
                   r['onlineSection'] != 'None')
-                'Sec ${r['onlineSection']}',
+                StreamNames.of(r['onlineSection']),
             ].where((e) => e.isNotEmpty).join(' • '),
             style: GoogleFonts.poppins(fontSize: 11, color: _secondary),
           ),

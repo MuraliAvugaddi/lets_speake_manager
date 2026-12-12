@@ -29,6 +29,7 @@ import 'package:lets_speake_manager/Api/admin_live.dart';
 import 'package:lets_speake_manager/Api/batch_slots.dart';
 import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
 import 'package:lets_speake_manager/screens/AdminDropoutsScreen.dart';
+import 'package:lets_speake_manager/Api/stream_names.dart'; // 🧩 A → Stream E1
 
 const Color _text = Color(0xFF173A52);
 const Color _secondary = Color(0xFF6B8496);
@@ -557,7 +558,7 @@ class _AdminPromoteScreenState extends State<AdminPromoteScreen> {
       if (_language == 'English')
         {
           'key': 'section',
-          'title': 'Section',
+          'title': 'Stream',
           'icon': Icons.view_module_rounded,
         },
       {'key': 'timing', 'title': 'Timing', 'icon': Icons.schedule_rounded},
@@ -708,7 +709,7 @@ class _AdminPromoteScreenState extends State<AdminPromoteScreen> {
             return [
               for (final sec in ['all', 'A', 'B', 'C', 'D', 'E'])
                 option(
-                  sec == 'all' ? 'All sections' : 'Section $sec',
+                  sec == 'all' ? 'All streams' : '${StreamNames.of(sec)}',
                   dSection == sec,
                   countWith(
                     'section',
@@ -722,7 +723,7 @@ class _AdminPromoteScreenState extends State<AdminPromoteScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
                 child: Text(
-                  'Sections are for online English students',
+                  'Streams are for online English students',
                   style: GoogleFonts.poppins(color: _secondary, fontSize: 10),
                 ),
               ),
@@ -1639,7 +1640,7 @@ class _AdminPromoteScreenState extends State<AdminPromoteScreen> {
         () => _mode = 'all',
       );
     if (_section != 'all')
-      add('Section $_section', _blue, () => _section = 'all');
+      add('${StreamNames.of(_section)}', _blue, () => _section = 'all');
     if (_timing != 'all')
       add(_timingLabel(_timing), _green, () => _timing = 'all');
     if (_att != 'all') {
@@ -1951,7 +1952,7 @@ class _AdminPromoteScreenState extends State<AdminPromoteScreen> {
                             mode == 'online' &&
                             sec.isNotEmpty &&
                             sec != 'NONE')
-                          _tag('Sec $sec', _navy),
+                          _tag('${StreamNames.of(sec)}', _navy),
                         for (final a in also) _tag('Also in $a', _amber),
                         if (_promotedView)
                           nowIn.isEmpty

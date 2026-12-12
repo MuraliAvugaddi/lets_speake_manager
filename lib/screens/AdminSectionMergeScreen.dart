@@ -10,6 +10,7 @@ import 'package:socket_io_client/socket_io_client.dart' as IO;
 import 'package:lets_speake_manager/Api/ApiendPoints.dart';
 import 'package:lets_speake_manager/Api/api_headers.dart';
 import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
+import 'package:lets_speake_manager/Api/stream_names.dart'; // 🧩 A → Stream E1
 
 /// 🔀 Temporary section merge — ENGLISH ONLINE classes only
 /// (Hindi and offline classes have no sections).
@@ -199,11 +200,11 @@ class _AdminSectionMergeScreenState extends State<AdminSectionMergeScreen> {
   Future<void> _submitMerge() async {
     final host = hostSection;
     if (host == null) {
-      _showSnackbar(title: 'Choose a host', message: 'Pick the section whose trainer is present.', color: warningColor);
+      _showSnackbar(title: 'Choose a host', message: 'Pick the stream whose trainer is present.', color: warningColor);
       return;
     }
     if (guestSections.isEmpty) {
-      _showSnackbar(title: 'Choose sections', message: 'Pick the section(s) whose trainer is absent.', color: warningColor);
+      _showSnackbar(title: 'Choose streams', message: 'Pick the stream(s) whose trainer is absent.', color: warningColor);
       return;
     }
     if (isSubmitting) return;
@@ -224,14 +225,14 @@ class _AdminSectionMergeScreenState extends State<AdminSectionMergeScreen> {
       if (!mounted) return;
       if (response.statusCode == 200) {
         _showSnackbar(
-          title: 'Sections merged',
-          message: 'Section ${guests.join(', ')} ${guests.length > 1 ? 'are' : 'is'} now in Section $host\'s class. Students in class are moved automatically.',
+          title: 'Streams merged',
+          message: 'Stream ${StreamNames.shortJoin(guests, ', ')} ${guests.length > 1 ? 'are' : 'is'} now in ${StreamNames.of(host)}\'s class. Students in class are moved automatically.',
           color: successColor,
         );
         setState(() => guestSections.clear());
         await fetchActiveMerges(silent: true);
       } else {
-        _showSnackbar(title: 'Merge failed', message: _errorOf(response, 'Failed to merge sections.'), color: warningColor);
+        _showSnackbar(title: 'Merge failed', message: _errorOf(response, 'Failed to merge streams.'), color: warningColor);
       }
     } catch (e) {
       debugPrint('Submit merge error: $e');
@@ -263,21 +264,21 @@ class _AdminSectionMergeScreenState extends State<AdminSectionMergeScreen> {
     final guest = merge['guestSection'].toString();
     final host = merge['hostSection'].toString();
     final ok = await _confirm(
-      title: 'Unmerge Section $guest?',
-      message: 'Section $guest students go back to their own class. Students in Section $host\'s class right now are moved back automatically.',
+      title: 'Unmerge ${StreamNames.of(guest)}?',
+      message: '${StreamNames.of(guest)} students go back to their own class. Students in ${StreamNames.of(host)}\'s class right now are moved back automatically.',
       action: 'Unmerge',
     );
     if (!ok) return;
     if (await _removeMerge(merge['_id'].toString())) {
-      _showSnackbar(title: 'Unmerged', message: 'Section $guest is back in its own class.', color: primaryBlue);
+      _showSnackbar(title: 'Unmerged', message: '${StreamNames.of(guest)} is back in its own class.', color: primaryBlue);
       await fetchActiveMerges(silent: true);
     }
   }
 
   Future<void> _unmergeAll(String stage, String host, List<Map<String, dynamic>> group) async {
     final ok = await _confirm(
-      title: 'Unmerge all from Section $host?',
-      message: '${group.map((m) => 'Section ${m['guestSection']}').join(', ')} go back to their own classes.',
+      title: 'Unmerge all from ${StreamNames.of(host)}?',
+      message: '${group.map((m) => '${StreamNames.of(m['guestSection'])}').join(', ')} go back to their own classes.',
       action: 'Unmerge all',
     );
     if (!ok) return;
@@ -286,7 +287,7 @@ class _AdminSectionMergeScreenState extends State<AdminSectionMergeScreen> {
       if (await _removeMerge(m['_id'].toString())) done++;
     }
     if (done > 0) {
-      _showSnackbar(title: 'Unmerged', message: '$done section${done > 1 ? 's are' : ' is'} back in their own class.', color: primaryBlue);
+      _showSnackbar(title: 'Unmerged', message: '$done stream${done > 1 ? 's are' : ' is'} back in their own class.', color: primaryBlue);
     }
     await fetchActiveMerges(silent: true);
   }
@@ -445,7 +446,7 @@ class _AdminSectionMergeScreenState extends State<AdminSectionMergeScreen> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Section Merge',
+                    Text('Stream Merge',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.poppins(color: textPrimary, fontSize: isMobile ? 15 : 18, fontWeight: FontWeight.w700, height: 1.05)),
@@ -492,10 +493,10 @@ class _AdminSectionMergeScreenState extends State<AdminSectionMergeScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Temporary Section Merging',
+        Text('Temporary Stream Merging',
             style: GoogleFonts.poppins(fontSize: 23, fontWeight: FontWeight.w700, color: textPrimary)),
         const SizedBox(height: 4),
-        Text('A trainer is absent? Send their section to another section\'s class until they are back.',
+        Text('A trainer is absent? Send their stream to another stream\'s class until they are back.',
             style: GoogleFonts.poppins(fontSize: 12.5, color: textSecondary)),
       ],
     );
@@ -594,7 +595,7 @@ class _AdminSectionMergeScreenState extends State<AdminSectionMergeScreen> {
           ),
 
           const SizedBox(height: 18),
-          _buildLabel('2. Section with trainer present (host)'),
+          _buildLabel('2. Stream with trainer present (host)'),
           const SizedBox(height: 8),
           _chipRow(
             selected: (s) => s == hostSection,
@@ -611,7 +612,7 @@ class _AdminSectionMergeScreenState extends State<AdminSectionMergeScreen> {
           const SizedBox(height: 16),
           Row(
             children: [
-              Expanded(child: _buildLabel('3. Sections joining (trainer absent)')),
+              Expanded(child: _buildLabel('3. Streams joining (trainer absent)')),
               Text('pick one or more', style: GoogleFonts.poppins(fontSize: 10, color: textSecondary)),
             ],
           ),
@@ -648,10 +649,10 @@ class _AdminSectionMergeScreenState extends State<AdminSectionMergeScreen> {
                   Expanded(
                     child: Text(
                       guests.isEmpty || hostSection == null
-                          ? 'Pick the section(s) whose trainer is absent today.'
-                          : 'Section ${guests.join(', ')} students will join Section $hostSection\'s ${_stageLabel(selectedStage)} class. '
-                              'Section $hostSection\'s trainer does their practice & rating. '
-                              'Attendance and practice stay saved in Section ${guests.join(' / ')}.',
+                          ? 'Pick the stream(s) whose trainer is absent today.'
+                          : 'Stream ${StreamNames.shortJoin(guests, ', ')} students will join ${StreamNames.of(hostSection)}\'s ${_stageLabel(selectedStage)} class. '
+                              '${StreamNames.of(hostSection)}\'s trainer does their practice & rating. '
+                              'Attendance and practice stay saved in Stream ${StreamNames.shortJoin(guests, ' / ')}.',
                       style: GoogleFonts.poppins(fontSize: 11.5, color: const Color(0xFF36516E), height: 1.5),
                     ),
                   ),
@@ -684,8 +685,8 @@ class _AdminSectionMergeScreenState extends State<AdminSectionMergeScreen> {
                         Flexible(
                           child: Text(
                             guests.isEmpty || hostSection == null
-                                ? 'Merge sections'
-                                : 'Merge ${guests.join(', ')} into $hostSection',
+                                ? 'Merge streams'
+                                : 'Merge ${StreamNames.shortJoin(guests, ', ')} into ${StreamNames.short(hostSection)}',
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.poppins(fontSize: 13.5, fontWeight: FontWeight.w700),
                           ),
@@ -736,11 +737,11 @@ class _AdminSectionMergeScreenState extends State<AdminSectionMergeScreen> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(s,
+                          Text(StreamNames.short(s),
                               style: GoogleFonts.poppins(
                                   fontSize: 17, fontWeight: FontWeight.w800, color: on ? color : textPrimary, height: 1.1)),
                           Text(
-                            block ?? 'Section',
+                            block ?? 'Stream',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.poppins(fontSize: 8.5, fontWeight: FontWeight.w600, color: textSecondary),
@@ -787,7 +788,7 @@ class _AdminSectionMergeScreenState extends State<AdminSectionMergeScreen> {
           _buildInfoStep(
             number: '01',
             title: 'Merge',
-            description: 'Section B\'s trainer is absent → merge B into A. You can merge several (B, C, D → A).',
+            description: 'Stream E2\'s trainer is absent → merge E2 into E1. You can merge several (E2, E3, E4 → E1).',
           ),
           _buildInfoStep(
             number: '02',
@@ -796,13 +797,13 @@ class _AdminSectionMergeScreenState extends State<AdminSectionMergeScreen> {
           ),
           _buildInfoStep(
             number: '03',
-            title: 'Records stay in their section',
-            description: 'A\'s trainer sees them tagged "Sec B" and does practice + rating. Attendance & practice are saved in Section B.',
+            title: 'Records stay in their stream',
+            description: 'E1\'s trainer sees them tagged "E2" and does practice + rating. Attendance & practice are saved in Stream E2.',
           ),
           _buildInfoStep(
             number: '04',
             title: 'Unmerge',
-            description: 'Unmerge here, or B\'s trainer taps "I\'m back" in their app. Students go back to Section B.',
+            description: 'Unmerge here, or E2\'s trainer taps "I\'m back" in their app. Students go back to Stream E2.',
             isLast: true,
           ),
         ],
@@ -860,7 +861,7 @@ class _AdminSectionMergeScreenState extends State<AdminSectionMergeScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
             decoration: BoxDecoration(color: lightBlue, borderRadius: BorderRadius.circular(20)),
-            child: Text('${activeMerges.length} section${activeMerges.length == 1 ? '' : 's'} • $hosts class${hosts == 1 ? '' : 'es'}',
+            child: Text('${activeMerges.length} stream${activeMerges.length == 1 ? '' : 's'} • $hosts class${hosts == 1 ? '' : 'es'}',
                 style: GoogleFonts.poppins(fontSize: 10.5, fontWeight: FontWeight.w700, color: primaryBlue)),
           ),
       ],
@@ -917,14 +918,14 @@ class _AdminSectionMergeScreenState extends State<AdminSectionMergeScreen> {
                 height: 46,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(color: const Color(0xFFECFDF3), borderRadius: BorderRadius.circular(13)),
-                child: Text(host, style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.w800, color: successColor)),
+                child: Text(StreamNames.short(host), style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.w800, color: successColor)),
               ),
               const SizedBox(width: 11),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('${_stageLabel(stage)} • Section $host class',
+                    Text('${_stageLabel(stage)} • ${StreamNames.of(host)} class',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w700, color: textPrimary)),
@@ -988,7 +989,7 @@ class _AdminSectionMergeScreenState extends State<AdminSectionMergeScreen> {
             height: 32,
             alignment: Alignment.center,
             decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(9)),
-            child: Text(guest, style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w800, color: warningColor)),
+            child: Text(StreamNames.short(guest), style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w800, color: warningColor)),
           ),
           const SizedBox(width: 6),
           const Icon(Icons.arrow_forward_rounded, size: 15, color: textSecondary),
@@ -997,7 +998,7 @@ class _AdminSectionMergeScreenState extends State<AdminSectionMergeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Section $guest → Section $host',
+                Text('${StreamNames.of(guest)} → ${StreamNames.of(host)}',
                     style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: textPrimary)),
                 Text(
                   '${trainer.isNotEmpty ? '$trainer absent' : 'Trainer absent'} • $students student${students == 1 ? '' : 's'}',
@@ -1072,7 +1073,7 @@ class _AdminSectionMergeScreenState extends State<AdminSectionMergeScreen> {
           const SizedBox(height: 14),
           Text('No active merges', style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w700, color: textPrimary)),
           const SizedBox(height: 4),
-          Text('Every section is in its own class today.',
+          Text('Every stream is in its own class today.',
               textAlign: TextAlign.center, style: GoogleFonts.poppins(fontSize: 11.5, color: textSecondary)),
         ],
       ),

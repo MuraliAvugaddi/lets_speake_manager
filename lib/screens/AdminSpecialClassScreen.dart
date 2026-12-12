@@ -183,7 +183,7 @@ class _AdminSpecialClassScreenState extends State<AdminSpecialClassScreen> {
     final ok = await _confirm(
       active ? 'Start special class mode?' : 'End special class?',
       active
-          ? 'Everyone — English and Hindi, all stages and sections, online and offline, and all trainers — joins ONE class at $time. Normal classes are paused until you remove this. Each student\'s attendance counts for all their stages.'
+          ? 'Everyone — English and Hindi, all stages and streams, online and offline, and all trainers — joins ONE class at $time. Normal classes are paused until you remove this. Each student\'s attendance counts for all their stages.'
           : 'Normal classes and attendance come back.',
       active ? 'Start' : 'End & back to normal',
       active ? purple : green,
@@ -532,7 +532,7 @@ class _AdminSpecialClassScreenState extends State<AdminSpecialClassScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _header('🎙', 'Special class — everyone together', 'All languages, stages, sections & trainers', purple,
+          _header('🎙', 'Special class — everyone together', 'All languages, stages, streams & trainers', purple,
               assemblyOn, 'On'),
           const SizedBox(height: 14),
           if (!assemblyOn) ...[

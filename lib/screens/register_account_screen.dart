@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:lets_speake_manager/Api/ApiendPoints.dart';
 import 'package:lets_speake_manager/Api/api_headers.dart';
 import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
+import 'package:lets_speake_manager/Api/stream_names.dart'; // 🧩 A → Stream E1
 
 class RegisterAccountScreen extends StatefulWidget {
   const RegisterAccountScreen({super.key});
@@ -656,11 +657,11 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
           if (isEnglishOnline) ...[
             const SizedBox(height: 9),
             _dropdown(
-              label: "Section",
+              label: "Stream",
               value: selectedSection,
               icon: Icons.groups_outlined,
               items: allSections,
-              display: (v) => v == "None" ? "No section" : "Section $v",
+              display: (v) => v == "None" ? "No stream" : "${StreamNames.of(v)}",
               onChanged: (value) {
                 if (value != null) setState(() => selectedSection = value);
               },
@@ -680,7 +681,7 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
               padding: const EdgeInsets.only(top: 9),
               child: _info(
                 Icons.wifi_rounded,
-                "Hindi is automatically Online. Section is not required.",
+                "Hindi is automatically Online. Stream is not required.",
                 teal,
               ),
             ),
@@ -1086,9 +1087,9 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
                             (v) => setSheet(() => stage = v)),
                         if (showSection) ...[
                           const SizedBox(height: 12),
-                          Text('Section', style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: textColor)),
+                          Text('Stream', style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: textColor)),
                           const SizedBox(height: 6),
-                          pills(allSections.where((e) => e != 'None').toList(), section == 'None' ? 'A' : section, (e) => e,
+                          pills(allSections.where((e) => e != 'None').toList(), section == 'None' ? 'A' : section, (e) => StreamNames.short(e),
                               (v) => setSheet(() => section = v)),
                         ],
                         if (club) ...[

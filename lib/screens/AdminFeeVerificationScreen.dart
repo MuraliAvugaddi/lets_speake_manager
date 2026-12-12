@@ -14,6 +14,10 @@ import 'package:lets_speake_manager/Api/ApiendPoints.dart';
 import 'package:lets_speake_manager/Api/api_headers.dart';
 import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
 import 'package:lets_speake_manager/screens/payment_qr_settings_screen.dart'; // 💳 QR + UPI
+import 'package:lets_speake_manager/Api/stream_names.dart'; // 🧩 A → Stream E1
+import 'package:lets_speake_manager/screens/fee_message_sheet.dart'; // ✉️ message students
+import 'package:lets_speake_manager/screens/fee_stream_status.dart'; // 🧩 uploaded / not yet per stream
+import 'package:lets_speake_manager/screens/fee_tools.dart'; // 🧾 all screenshots · 📅 fee history · 💬 chat
 
 class AdminFeeVerificationScreen extends StatefulWidget {
   const AdminFeeVerificationScreen({super.key});
@@ -75,9 +79,9 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
     WidgetsBinding.instance.addObserver(this);
 
     _tabController = TabController(
-      length: 3,
+      length: 4,
       vsync: this,
-    ); // pending • half paid • history
+    ); // pending • half paid • history • by stream
     _tabController.addListener(() {
       if (mounted) setState(() {});
     });
@@ -188,6 +192,8 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
     String status, {
     int? amount,
     int? totalFee,
+    List<int>? amounts, // one amount per waiting screenshot (₹2,000 + ₹700)
+    String reason = '',
   }) async {
     if (isUpdating) return;
     setState(() => isUpdating = true);
@@ -199,8 +205,9 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
         body: jsonEncode({
           'userId': userId,
           'status': status,
-          if (amount != null) 'amount': amount,
+          if (amounts != null) 'amounts': amounts else if (amount != null) 'amount': amount,
           if (totalFee != null) 'totalFee': totalFee,
+          if (reason.isNotEmpty) 'reason': reason, // ✉️ shown to the student
         }),
       );
 
@@ -455,6 +462,43 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
               ],
             ),
           ),
+          // 📊 month report: paid / not paid per stage, stream, online / offline
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: Material(
+              color: const Color(0xFFE8F5EE),
+              borderRadius: BorderRadius.circular(11),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(11),
+                onTap: () => Get.to(() => const FeeMonthReportScreen()),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isMobile ? 9 : 12,
+                    vertical: 7,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.insights_rounded,
+                        color: success,
+                        size: isMobile ? 17 : 19,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        isMobile ? 'Report' : 'Monthly report',
+                        style: GoogleFonts.poppins(
+                          color: success,
+                          fontSize: isMobile ? 11 : 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
           // 💳 upload payment QR + UPI ID (online / offline)
           Padding(
             padding: const EdgeInsets.only(right: 2),
@@ -615,6 +659,7 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
           Tab(height: 32, text: 'Pending (${pendingStudents.length})'),
           Tab(height: 32, text: 'Half Paid (${halfPaidStudents.length})'),
           Tab(height: 32, text: 'History (${historyStudents.length})'),
+          const Tab(height: 32, text: 'By stream'),
         ],
       ),
     );
@@ -881,55 +926,6 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
     );
   }
 
-  void _showProof(BuildContext context, String imageUrl) {
-    Get.dialog(
-      Dialog(
-        backgroundColor: Colors.white,
-        insetPadding: const EdgeInsets.all(18),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 800, maxHeight: 820),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      'Payment Proof',
-                      style: GoogleFonts.poppins(
-                        color: textPrimary,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const Spacer(),
-                    IconButton(
-                      onPressed: Get.back,
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Flexible(
-                  child: InteractiveViewer(
-                    minScale: 0.7,
-                    maxScale: 4,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: Image.network(imageUrl, fit: BoxFit.contain),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   /// ✅ Approve → how much money is in this screenshot? (full or part payment)
   Future<void> _approveWithAmount(dynamic student) async {
     final name = _studentName(student);
@@ -937,23 +933,46 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
     final paidBefore = _paid(student);
     final total0 = _due(student) > 0 ? _due(student) : feePerCourse * courses;
     final totalCtrl = TextEditingController(text: '$total0');
-    final amountCtrl = TextEditingController(
-      text: '${(total0 - paidBefore).clamp(0, 1 << 30)}',
-    );
+
+    // 🧾 every waiting screenshot gets its own amount (student's amount filled in)
+    final shots = feePendingOf(student);
+    final left0 = (total0 - paidBefore).clamp(0, 1 << 30);
+    final amountCtrls = <TextEditingController>[
+      for (var i = 0; i < (shots.isEmpty ? 1 : shots.length); i++)
+        TextEditingController(
+          text: shots.isNotEmpty && feeMoney(shots[i]['amount']) > 0
+              ? '${feeMoney(shots[i]['amount'])}'
+              : ((shots.length <= 1) ? '$left0' : ''),
+        ),
+    ];
+    final proofs = feeProofsOf(student)
+        .where((p) => p['state'] != 'approved')
+        .toList();
+
+    int amountAt(int i) => int.tryParse(amountCtrls[i].text.trim()) ?? 0;
+    int amountSum() {
+      var t = 0;
+      for (var i = 0; i < amountCtrls.length; i++) {
+        t += amountAt(i);
+      }
+      return t;
+    }
 
     final ok = await Get.dialog<bool>(
       StatefulBuilder(
         builder: (context, setD) {
           final total = int.tryParse(totalCtrl.text.trim()) ?? 0;
-          final amount = int.tryParse(amountCtrl.text.trim()) ?? 0;
+          final amount = amountSum();
           final paidNow = paidBefore + amount;
           final left = (total - paidNow).clamp(0, 1 << 30);
           final valid = amount > 0 && total > 0;
           final isPart = valid && paidNow < total;
 
-          InputDecoration deco(String label) => InputDecoration(
+          InputDecoration deco(String label, {String? helper}) => InputDecoration(
             labelText: label,
+            helperText: helper,
             prefixText: '₹ ',
+            isDense: true,
             labelStyle: GoogleFonts.poppins(
               fontSize: 12.5,
               color: textSecondary,
@@ -965,13 +984,65 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
             ),
           );
 
+          Widget shotRow(int i) {
+            final claim = shots.isEmpty ? 0 : feeMoney(shots[i]['amount']);
+            final url = shots.isEmpty ? '' : '${shots[i]['url'] ?? ''}';
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (url.isNotEmpty)
+                    GestureDetector(
+                      onTap: () => showFeeProofs(
+                        name: name,
+                        proofs: proofs,
+                        start: i.clamp(0, proofs.isEmpty ? 0 : proofs.length - 1).toInt(),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.network(
+                          url,
+                          width: 46,
+                          height: 60,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => const SizedBox(
+                            width: 46,
+                            height: 60,
+                            child: Icon(Icons.image_outlined, color: textSecondary),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (url.isNotEmpty) const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      controller: amountCtrls[i],
+                      keyboardType: TextInputType.number,
+                      autofocus: i == 0,
+                      onChanged: (_) => setD(() {}),
+                      decoration: deco(
+                        shots.length > 1 ? 'Screenshot ${i + 1} — amount' : 'Amount in this screenshot',
+                        helper: claim > 0
+                            ? 'Student says ₹$claim${amountAt(i) != claim ? '  •  you changed it' : ''}'
+                            : (shots.length > 1 ? '₹0 = not a payment' : null),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }
+
           return AlertDialog(
             backgroundColor: Colors.white,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
             ),
             title: Text(
-              'Approve payment • $name',
+              shots.length > 1
+                  ? 'Approve ${shots.length} screenshots • $name'
+                  : 'Approve payment • $name',
               style: GoogleFonts.poppins(
                 color: textPrimary,
                 fontWeight: FontWeight.w700,
@@ -979,65 +1050,72 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
               ),
             ),
             content: SizedBox(
-              width: 380,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (paidBefore > 0)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
+              width: 420,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (paidBefore > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Text(
+                          'Already received this month: ₹$paidBefore',
+                          style: GoogleFonts.poppins(
+                            color: partial,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    for (var i = 0; i < amountCtrls.length; i++) shotRow(i),
+                    if (amountCtrls.length > 1)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Text(
+                          'In these screenshots: ₹$amount',
+                          style: GoogleFonts.poppins(
+                            color: textPrimary,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    TextField(
+                      controller: totalCtrl,
+                      keyboardType: TextInputType.number,
+                      onChanged: (_) => setD(() {}),
+                      decoration: deco(
+                        courses == 2
+                            ? 'Total fee this month (both courses)'
+                            : 'Total fee this month',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: !valid
+                            ? warningSoft
+                            : (isPart ? partialSoft : successSoft),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                       child: Text(
-                        'Already received this month: ₹$paidBefore',
+                        !valid
+                            ? 'Enter the amount received.'
+                            : isPart
+                            ? '💰 Half paid — ₹$left left. The student gets a notification with the amount left.'
+                            : '✅ Fully paid (₹$paidNow of ₹$total).',
                         style: GoogleFonts.poppins(
-                          color: partial,
+                          color: !valid ? warning : (isPart ? partial : success),
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
-                  TextField(
-                    controller: amountCtrl,
-                    keyboardType: TextInputType.number,
-                    autofocus: true,
-                    onChanged: (_) => setD(() {}),
-                    decoration: deco('Amount in this screenshot'),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: totalCtrl,
-                    keyboardType: TextInputType.number,
-                    onChanged: (_) => setD(() {}),
-                    decoration: deco(
-                      courses == 2
-                          ? 'Total fee this month (both courses)'
-                          : 'Total fee this month',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: !valid
-                          ? warningSoft
-                          : (isPart ? partialSoft : successSoft),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      !valid
-                          ? 'Enter the amount received.'
-                          : isPart
-                          ? '💰 Half paid — ₹$left left. The student gets a notification with the amount left.'
-                          : '✅ Fully paid (₹$paidNow of ₹$total).',
-                      style: GoogleFonts.poppins(
-                        color: !valid ? warning : (isPart ? partial : success),
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             actions: [
@@ -1072,16 +1150,25 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
       ),
     );
 
-    final amount = int.tryParse(amountCtrl.text.trim()) ?? 0;
+    final amount = amountSum();
     final total = int.tryParse(totalCtrl.text.trim()) ?? 0;
     if (ok != true || amount <= 0 || total <= 0) return;
     final userId = (student['_id'] ?? student['id'])?.toString();
     if (userId == null || userId.isEmpty) return;
-    await verifyFee(userId, 'verified', amount: amount, totalFee: total);
+    // 2+ screenshots from the new server → one amount each; else one amount (old server works too)
+    final hasList = student is Map && student['feePending'] is List && shots.length > 1;
+    await verifyFee(
+      userId,
+      'verified',
+      amount: amount,
+      totalFee: total,
+      amounts: hasList ? [for (var i = 0; i < amountCtrls.length; i++) amountAt(i)] : null,
+    );
   }
 
   Future<void> _confirmVerification(dynamic student, String status) async {
     if (status == 'verified') return _approveWithAmount(student);
+    if (status == 'rejected') return _rejectWithReason(student);
     final name = _studentName(student);
     final isApprove = status == 'verified';
 
@@ -1138,6 +1225,121 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
     await verifyFee(userId, status);
   }
 
+  /// ❌ Reject + tell the student WHY (they see it in the app + get a notification)
+  Future<void> _rejectWithReason(dynamic student) async {
+    final name = _studentName(student);
+    const reasons = [
+      'Screenshot is not clear',
+      'Not a payment screenshot',
+      'Wrong amount',
+      'Payment not received in our account',
+      'Same screenshot uploaded again',
+    ];
+    final ctrl = TextEditingController(text: reasons.first);
+    final ok = await Get.dialog<bool>(
+      StatefulBuilder(
+        builder: (context, setD) => AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text(
+            'Reject $name\'s screenshot?',
+            style: GoogleFonts.poppins(color: textPrimary, fontWeight: FontWeight.w700, fontSize: 15),
+          ),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Reason (the student sees it and is asked to upload again):',
+                    style: GoogleFonts.poppins(color: textSecondary, fontSize: 11.5),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final r in reasons)
+                        ChoiceChip(
+                          label: Text(r, style: GoogleFonts.poppins(fontSize: 10.5)),
+                          selected: ctrl.text == r,
+                          onSelected: (_) => setD(() => ctrl.text = r),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: ctrl,
+                    maxLength: 300,
+                    minLines: 1,
+                    maxLines: 3,
+                    onChanged: (_) => setD(() {}),
+                    style: GoogleFonts.poppins(fontSize: 12.5),
+                    decoration: InputDecoration(
+                      hintText: 'Or write your own reason',
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      contentPadding: const EdgeInsets.all(10),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Get.back(result: false),
+              child: Text('Cancel', style: GoogleFonts.poppins(color: textSecondary, fontWeight: FontWeight.w600)),
+            ),
+            ElevatedButton(
+              onPressed: () => Get.back(result: true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: danger,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              child: Text('Reject', style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    final userId = (student['_id'] ?? student['id'])?.toString();
+    if (userId == null || userId.isEmpty) return;
+    await verifyFee(userId, 'rejected', reason: ctrl.text.trim());
+  }
+
+  /// 🧩 "EN S6 • E2" / "HI S2" — which class the student is in now
+  String _classText(dynamic s) {
+    List<int> nums(dynamic v) =>
+        v is List ? v.map((e) => int.tryParse('$e') ?? 0).where((n) => n > 0).toList() : <int>[];
+    final en = nums(s['englishStages']);
+    final hi = nums(s['hindiStages']);
+    final parts = <String>[];
+    if (en.isNotEmpty) {
+      final stream = StreamNames.of(s['stream']).replaceFirst('Stream ', '');
+      parts.add('EN S${en.join('+S')}${stream.isEmpty ? '' : ' • $stream'}');
+    }
+    if (hi.isNotEmpty) parts.add('HI S${hi.join('+S')}');
+    return parts.join('  |  ');
+  }
+
+  /// 2 = 2nd screenshot of this month (first part already received)
+  int _paymentNo(dynamic s) => int.tryParse('${s['paymentNumber'] ?? 0}') ?? 0;
+
+  /// "SAYS ₹2,000 + ₹700" — the amounts the student typed when uploading
+  String _claimText(dynamic s) {
+    final claims = feePendingOf(s)
+        .map((p) => feeMoney(p['amount']))
+        .where((a) => a > 0)
+        .toList();
+    if (claims.isEmpty) return '';
+    return 'SAYS ${claims.map(feeRupees).join(' + ')}';
+  }
+
   Widget _buildPaymentCard(
     BuildContext context,
     dynamic student, {
@@ -1153,8 +1355,15 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
     final statusColor = _statusColor(status);
     final statusBackground = _statusBackground(status);
 
-    final screenshot = student['feePaymentScreenshot']?.toString();
-    final hasScreenshot = screenshot != null && screenshot.isNotEmpty;
+    // 🧾 every screenshot of this month (₹2,000 first + ₹700 later → 2)
+    final proofs = feeProofsOf(student);
+    final hasScreenshot = proofs.isNotEmpty;
+    final screenshot = hasScreenshot ? '${proofs.last['url']}' : '';
+    void openProofs() => showFeeProofs(
+      name: name,
+      proofs: proofs,
+      start: proofs.length - 1, // newest first on screen
+    );
     final compactImageSize = isMobile ? 66.0 : 78.0;
 
     return Container(
@@ -1169,29 +1378,58 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           GestureDetector(
-            onTap: hasScreenshot ? () => _showProof(context, screenshot) : null,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: Container(
-                width: compactImageSize,
-                height: compactImageSize,
-                color: const Color(0xFFF2F4F7),
-                child: hasScreenshot
-                    ? Image.network(
-                        screenshot,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const Icon(
-                          Icons.broken_image_outlined,
-                          color: textSecondary,
-                          size: 24,
-                        ),
-                      )
-                    : const Icon(
-                        Icons.image_outlined,
-                        color: textSecondary,
-                        size: 24,
+            onTap: hasScreenshot ? openProofs : null,
+            child: Stack(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    width: compactImageSize,
+                    height: compactImageSize,
+                    color: const Color(0xFFF2F4F7),
+                    child: hasScreenshot
+                        ? Image.network(
+                            screenshot,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => const Icon(
+                              Icons.broken_image_outlined,
+                              color: textSecondary,
+                              size: 24,
+                            ),
+                          )
+                        : const Icon(
+                            Icons.image_outlined,
+                            color: textSecondary,
+                            size: 24,
+                          ),
+                  ),
+                ),
+                // "2" = two screenshots this month (tap → see both)
+                if (proofs.length > 1)
+                  Positioned(
+                    right: 3,
+                    top: 3,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
                       ),
-              ),
+                      decoration: BoxDecoration(
+                        color: partial,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.white, width: 1.2),
+                      ),
+                      child: Text(
+                        '${proofs.length}',
+                        style: GoogleFonts.poppins(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
           SizedBox(width: isMobile ? 9 : 11),
@@ -1237,6 +1475,36 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
                       online ? primary : warning,
                       online ? primarySoft : warningSoft,
                     ),
+                    // 🧩 stage + stream ("EN S6 • E2")
+                    if (_classText(student).isNotEmpty)
+                      _buildBadge(
+                        _classText(student),
+                        const Color(0xFF0F8C8C),
+                        const Color(0xFFE6F6F6),
+                      ),
+                    // 🧾 waiting: what the student says is in the screenshot(s)
+                    if (!isHistory && _claimText(student).isNotEmpty)
+                      _buildBadge(
+                        _claimText(student),
+                        const Color(0xFF0F5A87),
+                        const Color(0xFFE6F0F7),
+                      ),
+                    // history: paid in 2 / 3 parts this month
+                    if (isHistory && proofs.length > 1)
+                      _buildBadge(
+                        '${proofs.length} PAYMENTS',
+                        partial,
+                        partialSoft,
+                      ),
+                    // 2nd / 3rd screenshot this month (part payments)
+                    if (!isHistory && _paymentNo(student) >= 2)
+                      _buildBadge(
+                        _paymentNo(student) == 2
+                            ? '2ND SCREENSHOT'
+                            : '${_paymentNo(student)}TH SCREENSHOT',
+                        partial,
+                        partialSoft,
+                      ),
                     _buildBadge(
                       _statusText(status),
                       statusColor,
@@ -1290,14 +1558,89 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
             ),
           ),
           const SizedBox(width: 8),
+          // ✉️ message the student ("upload again", "pay the rest" …)
+          SizedBox(
+            height: 32,
+            width: 34,
+            child: IconButton(
+              tooltip: 'Message student',
+              padding: EdgeInsets.zero,
+              onPressed: () => showFeeMessageSheet(
+                students: [student],
+                initialText: status == 'rejected'
+                    ? 'Your payment screenshot is not clear. Please upload it again.'
+                    : (status == 'partial'
+                          ? 'Please pay the remaining fee and upload that screenshot.'
+                          : ''),
+              ),
+              icon: const Icon(Icons.chat_rounded, color: primary, size: 18),
+            ),
+          ),
+          // ⋮ 📅 fee history month by month · 💬 chat in the app
+          SizedBox(
+            height: 32,
+            width: 30,
+            child: PopupMenuButton<String>(
+              tooltip: 'More',
+              padding: EdgeInsets.zero,
+              icon: const Icon(
+                Icons.more_vert_rounded,
+                color: textSecondary,
+                size: 18,
+              ),
+              onSelected: (v) async {
+                if (v == 'months') showFeeMonthHistory(student);
+                if (v == 'chat') openStudentChat(student);
+                if (v == 'remove' && await showRemovePaymentDialog(student)) {
+                  fetchAllData(silent: true);
+                }
+              },
+              itemBuilder: (_) => [
+                if (status == 'verified' || status == 'partial' || _paid(student) > 0)
+                  const PopupMenuItem(
+                    value: 'remove',
+                    child: Row(
+                      children: [
+                        Icon(Icons.delete_sweep_rounded, size: 18, color: danger),
+                        SizedBox(width: 8),
+                        Text('Remove approved screenshot'),
+                      ],
+                    ),
+                  ),
+                const PopupMenuItem(
+                  value: 'months',
+                  child: Row(
+                    children: [
+                      Icon(Icons.calendar_month_rounded, size: 18, color: primary),
+                      SizedBox(width: 8),
+                      Text('Fee history (all months)'),
+                    ],
+                  ),
+                ),
+                const PopupMenuItem(
+                  value: 'chat',
+                  child: Row(
+                    children: [
+                      Icon(Icons.forum_rounded, size: 18, color: primary),
+                      SizedBox(width: 8),
+                      Text('Chat in the app'),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 4),
           if (hasScreenshot)
             SizedBox(
               height: 32,
               child: OutlinedButton.icon(
-                onPressed: () => _showProof(context, screenshot),
+                onPressed: openProofs,
                 icon: const Icon(Icons.image_outlined, size: 14),
                 label: Text(
-                  isMobile ? 'Proof' : 'View Proof',
+                  proofs.length > 1
+                      ? (isMobile ? 'Proofs (${proofs.length})' : 'View Proofs (${proofs.length})')
+                      : (isMobile ? 'Proof' : 'View Proof'),
                   style: GoogleFonts.poppins(
                     fontSize: 10.5,
                     fontWeight: FontWeight.w600,
@@ -1635,13 +1978,17 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
                             AnimatedBuilder(
                               animation: _tabController,
                               builder: (context, child) =>
-                                  _buildLanguageBar(isMobile),
+                                  _tabController.index == 3
+                                  ? const SizedBox.shrink()
+                                  : _buildLanguageBar(isMobile),
                             ),
                             SizedBox(height: isMobile ? 6 : 8),
                             AnimatedBuilder(
                               animation: _tabController,
                               builder: (context, child) =>
-                                  _buildFilterSection(context, isMobile),
+                                  _tabController.index == 3
+                                  ? const SizedBox.shrink()
+                                  : _buildFilterSection(context, isMobile),
                             ),
                             const SizedBox(height: 8),
                             Expanded(
@@ -1661,6 +2008,8 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
                                     historyStudents,
                                     isHistory: true,
                                   ),
+                                  // 🧩 per stage + stream: uploaded / not yet
+                                  const FeeStreamStatusView(),
                                 ],
                               ),
                             ),

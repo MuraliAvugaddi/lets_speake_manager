@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:lets_speake_manager/Api/ApiendPoints.dart';
 import 'package:lets_speake_manager/screens/Homescreen.dart';
+import 'package:lets_speake_manager/screens/LoginOtpScreen.dart'; // 🔐 step 2: SMS code
 
 class AdminLoginScreen extends StatefulWidget {
   const AdminLoginScreen({super.key});
@@ -70,39 +71,29 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
       final response = await http.post(
         Uri.parse(ApiEndpoints.login),
         headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'phone': phone, 'password': password, 'app': 'manager'}), // 👥 staff account
+        // 👥 staff account · 🔐 twoStep: password → SMS code → login
+        body: jsonEncode({'phone': phone, 'password': password, 'app': 'manager', 'twoStep': true}),
       );
 
       final data = jsonDecode(response.body);
 
+      // 🔐 password is right → the server sent a code to this account's phone
+      if (response.statusCode == 200 && data['otpRequired'] == true) {
+        isLoading.value = false;
+        Get.to(
+          () => LoginOtpScreen(
+            loginTicket: (data['loginTicket'] ?? '').toString(),
+            sentText: (data['message'] ?? 'Code sent to your phone').toString(),
+            resendIn: int.tryParse('${data['resendIn'] ?? 60}') ?? 60,
+            onLoggedIn: _finishLogin,
+          ),
+        );
+        return;
+      }
+
       if (response.statusCode == 200) {
-        final userRole = (data['user']['role'] ?? '').toString().toLowerCase();
-
-        // 👔 admin AND manager accounts open this app (managers are made in "Staff Accounts")
-        if (userRole == 'admin' || userRole == 'manager') {
-          await box.write('token', data['token']);
-          await box.write('user', data['user']);
-
-          Get.offAll(() => Adime_home_screen());
-
-          Get.snackbar(
-            'Welcome back',
-            userRole == 'manager' ? 'Manager login successful.' : 'Administrator login successful.',
-            backgroundColor: logoTeal,
-            colorText: Colors.white,
-            margin: const EdgeInsets.all(16),
-            borderRadius: 14,
-          );
-        } else {
-          Get.snackbar(
-            'Access Denied',
-            'This app is for admins and managers. Trainers: please use the Trainer app.',
-            backgroundColor: Colors.red.shade600,
-            colorText: Colors.white,
-            margin: const EdgeInsets.all(16),
-            borderRadius: 14,
-          );
-        }
+        // old server without OTP login → logged in with the password only
+        await _finishLogin(Map<String, dynamic>.from(data));
       } else {
         Get.snackbar(
           'Sign In Failed',
@@ -124,6 +115,39 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
       );
     } finally {
       isLoading.value = false;
+    }
+  }
+
+  /// ✅ Logged in → save + open the panel. Stays logged in (also after closing
+  /// the browser / app) until Logout.
+  Future<void> _finishLogin(Map<String, dynamic> data) async {
+    final user = data['user'] is Map ? Map<String, dynamic>.from(data['user']) : <String, dynamic>{};
+    final userRole = (user['role'] ?? '').toString().toLowerCase();
+
+    // 👔 admin AND manager accounts open this app (managers are made in "Staff Accounts")
+    if (userRole == 'admin' || userRole == 'manager') {
+      await box.write('token', data['token']);
+      await box.write('user', user);
+
+      Get.offAll(() => Adime_home_screen());
+
+      Get.snackbar(
+        'Welcome back',
+        userRole == 'manager' ? 'Manager login successful.' : 'Administrator login successful.',
+        backgroundColor: logoTeal,
+        colorText: Colors.white,
+        margin: const EdgeInsets.all(16),
+        borderRadius: 14,
+      );
+    } else {
+      Get.snackbar(
+        'Access Denied',
+        'This app is for admins and managers. Trainers: please use the Trainer app.',
+        backgroundColor: Colors.red.shade600,
+        colorText: Colors.white,
+        margin: const EdgeInsets.all(16),
+        borderRadius: 14,
+      );
     }
   }
 

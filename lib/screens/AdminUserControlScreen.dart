@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:lets_speake_manager/Api/ApiendPoints.dart';
 import 'package:lets_speake_manager/Api/api_headers.dart';
 import 'package:lets_speake_manager/Api/batch_slots.dart';
+import 'package:lets_speake_manager/Api/stream_names.dart'; // 🧩 A → Stream E1
 import 'package:lets_speake_manager/Controllers/adminController.dart';
 import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
 import 'package:lets_speake_manager/screens/AttendanceReportScreen.dart';
@@ -307,6 +308,10 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
     return cur;
   }
 
+  /// 🧩 "A" → "Stream E1", short "E1" (database keeps A, B, C …)
+  String _stream(String s) => StreamNames.of(s);
+  String _streamShort(String s) => StreamNames.of(s).replaceFirst('Stream ', '');
+
   int _num(dynamic v) =>
       (v is num) ? v.toInt() : int.tryParse('${v ?? ''}') ?? 0;
 
@@ -524,7 +529,7 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
     final sA = (a['onlineSection'] ?? '').toString().toUpperCase(),
         sB = (b['onlineSection'] ?? '').toString().toUpperCase();
     if (sA != sB)
-      out.add(sections.contains(sB) ? 'Section → $sB' : 'Section removed');
+      out.add(sections.contains(sB) ? 'Stream → ${_streamShort(sB)}' : 'Stream removed');
     if (out.isEmpty) return 'Settings were updated';
     if (out.length > 2)
       return '${out.take(2).join(' • ')} • +${out.length - 2} more';
@@ -851,8 +856,8 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
 
     if (_isOnline && hasEnglish && !_hasSection) {
       _snack(
-        'Choose a section',
-        'Online English classes need a section (A–E).',
+        'Choose a stream',
+        'Online English classes need a stream (E1–E5).',
         amberText,
       );
       return;
@@ -1278,7 +1283,7 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
 
                         // ================= SECTION =================
                         if (needsSection) ...[
-                          _stepLabel('1', 'Choose section'),
+                          _stepLabel('1', 'Choose stream'),
                           LayoutBuilder(
                             builder: (ctx, c) {
                               final cols = c.maxWidth >= 480 ? 5 : 3;
@@ -1346,12 +1351,12 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
                                                     ),
                                                   ),
                                                   child: Text(
-                                                    s,
+                                                    _streamShort(s),
                                                     style: GoogleFonts.poppins(
                                                       color: chosen
                                                           ? Colors.white
                                                           : textColor,
-                                                      fontSize: 12,
+                                                      fontSize: 10.5,
                                                       fontWeight:
                                                           FontWeight.w800,
                                                     ),
@@ -1454,7 +1459,7 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
                                   const SizedBox(width: 6),
                                   Expanded(
                                     child: Text(
-                                      'The section is the same for all English stages — $_firstName moves to Section $tempSection in every English stage.',
+                                      'The stream is the same for all English stages — $_firstName moves to ${_stream(tempSection)} in every English stage.',
                                       style: GoogleFonts.poppins(
                                         color: amberText,
                                         fontSize: 9.8,
@@ -1474,7 +1479,7 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
                           'Choose timing',
                           trailing: needsSection && tempSection.isNotEmpty
                               ? Text(
-                                  'in Section $tempSection',
+                                  'in ${_stream(tempSection)}',
                                   style: GoogleFonts.poppins(
                                     color: secondaryText,
                                     fontSize: 10,
@@ -1493,7 +1498,7 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
                           final sub = !hasLoad
                               ? '…'
                               : (needsSection && tempSection.isNotEmpty)
-                              ? '$n in Section $tempSection • $total in this stage'
+                              ? '$n in ${_stream(tempSection)} • $total in this stage'
                               : '$n student${n == 1 ? '' : 's'}';
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 6),
@@ -1784,7 +1789,7 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
               children: [
                 _panelHeader(
                   icon: Icons.groups_rounded,
-                  title: 'Online section',
+                  title: 'Online stream',
                   subtitle: 'Used for all of $_firstName\'s English stages',
                 ),
                 Flexible(
@@ -1827,11 +1832,11 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
                                   ),
                                 ),
                                 child: Text(
-                                  s,
+                                  _streamShort(s),
                                   style: GoogleFonts.poppins(
                                     color: chosen ? Colors.white : textColor,
                                     fontWeight: FontWeight.w800,
-                                    fontSize: 13,
+                                    fontSize: 11.5,
                                   ),
                                 ),
                               ),
@@ -1841,7 +1846,7 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Section $s',
+                                      _stream(s),
                                       style: GoogleFonts.poppins(
                                         color: textColor,
                                         fontSize: 12.5,
@@ -1925,7 +1930,7 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
                           ),
                         ),
                         child: Text(
-                          'Use Section ${temp.isEmpty ? '' : temp}',
+                          temp.isEmpty ? 'Use stream' : 'Use ${_stream(temp)}',
                           style: GoogleFonts.poppins(
                             fontWeight: FontWeight.w700,
                             fontSize: 12,
@@ -2002,7 +2007,7 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
                   Text(
                     _live
                         ? 'Live • updates by itself'
-                        : 'Mode, stages, section & timing',
+                        : 'Mode, stages, stream & timing',
                     style: GoogleFonts.poppins(
                       color: _live ? green : secondaryText,
                       fontSize: 9.5,
@@ -2311,7 +2316,7 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
                     if (_isOnline && _hasSection && enCount > 0)
                       _heroChip(
                         Icons.groups_rounded,
-                        'Section $selectedSection',
+                        _stream(selectedSection),
                       ),
                     if (enCount > 0)
                       _heroChip(Icons.translate_rounded, 'English $enCount/7'),
@@ -2524,13 +2529,13 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
               icon: Icons.groups_rounded,
               color: hasEnglish && !_hasSection ? amberText : blue,
               title: !hasEnglish
-                  ? 'Section'
+                  ? 'Stream'
                   : _hasSection
-                  ? 'Section $selectedSection'
-                  : 'No section yet',
+                  ? _stream(selectedSection)
+                  : 'No stream yet',
               subtitle: !hasEnglish
                   ? 'Chosen when you enable an English stage'
-                  : 'Same section for all English stages',
+                  : 'Same stream for all English stages',
               action: hasEnglish ? (_hasSection ? 'Change' : 'Choose') : null,
               onTap: hasEnglish ? _openSectionSheet : null,
             )
@@ -2538,7 +2543,7 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
             _infoRow(
               icon: Icons.info_outline_rounded,
               color: offlineColor,
-              title: 'No sections offline',
+              title: 'No streams offline',
               subtitle: 'Offline students only need a timing per stage',
             ),
         ],
@@ -2844,7 +2849,7 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
     return _card(
       title: 'Course access',
       subtitle: _isOnline
-          ? 'Tap a stage to enable it and pick its section and timing'
+          ? 'Tap a stage to enable it and pick its stream and timing'
           : 'Tap a stage to enable it and pick its timing',
       icon: Icons.school_rounded,
       trailing: IconButton(
@@ -2884,8 +2889,8 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
             _infoRow(
               icon: Icons.warning_amber_rounded,
               color: amberText,
-              title: 'Choose a section',
-              subtitle: 'Online English classes need a section (A–E)',
+              title: 'Choose a stream',
+              subtitle: 'Online English classes need a stream (E1–E5)',
               action: 'Choose',
               onTap: _openSectionSheet,
             ),
@@ -3095,7 +3100,7 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
                         _hasSection
                             ? _pill(
                                 Icons.groups_rounded,
-                                'Section $selectedSection',
+                                _stream(selectedSection),
                                 hasLoad
                                     ? '$secN student${secN == 1 ? '' : 's'}'
                                     : null,
@@ -3103,7 +3108,7 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
                               )
                             : _pill(
                                 Icons.warning_amber_rounded,
-                                'No section',
+                                'No stream',
                                 null,
                                 amberText,
                               ),

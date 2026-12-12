@@ -9,6 +9,7 @@ import 'package:lets_speake_manager/Api/api_headers.dart';
 import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
 import 'package:lets_speake_manager/screens/AttendanceReportScreen.dart';
 import 'package:lets_speake_manager/screens/best_students_view.dart';
+import 'package:lets_speake_manager/Api/stream_names.dart'; // 🧩 A → Stream E1
 
 /// Best trainer / best student / top-rated student of the month or year.
 ///   Get.to(() => const LeaderboardScreen(role: 'teacher'));   // or 'student' / 'rating'
@@ -995,7 +996,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                       Text(
                         [
                           if (stages.isNotEmpty) stages,
-                          if (section.isNotEmpty && section != 'None') 'Sec $section',
+                          if (section.isNotEmpty && section != 'None') '${StreamNames.of(section)}',
                           if (tags.isNotEmpty) tags.join(' · '),
                           if (!qualified) 'needs $minRatings+ ratings',
                         ].join('  •  '),

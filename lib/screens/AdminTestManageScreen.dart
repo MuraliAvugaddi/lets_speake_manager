@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:lets_speake_manager/Api/ApiendPoints.dart';
 import 'package:lets_speake_manager/Api/api_headers.dart';
 import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
+import 'package:lets_speake_manager/Api/stream_names.dart'; // 🧩 A → Stream E1
 
 
 
@@ -62,6 +63,13 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
 
   List<Map<String, dynamic>> questionsList = [];
   List<dynamic> resultsList = [];
+
+  // 🔎 RESULT FILTERS (on top of language + stage)
+  String rStream = 'All'; // All | A | B | C | D | E  (shown as E1–E5)
+  String rScore = 'All'; // All | Passed | Failed  (pass = 50 % or more)
+  String rDate = 'All'; // All | Today | 7 days | 30 days
+  String rSort = 'Newest'; // Newest | Highest | Lowest
+  String rSearch = '';
 
   // The test students see right now for the selected language + stage
   Map<String, dynamic>? liveTest; // null = loading
@@ -596,7 +604,72 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
     );
   }
 
+  double _pct(dynamic item) {
+    if (item is! Map) return 0;
+    final total = _asInt(item['totalQuestions']);
+    return total > 0 ? _asInt(item['score']) * 100 / total : 0;
+  }
+
+  DateTime? _when(dynamic item) {
+    if (item is! Map) return null;
+    return DateTime.tryParse(
+      (item['completedAt'] ?? item['createdAt'] ?? '').toString(),
+    )?.toLocal();
+  }
+
+  /// 🔎 stream / score / date / name search (the extra result filters)
+  bool _passesResultFilters(Map item) {
+    if (rStream != 'All' &&
+        (item['stream'] ?? '').toString().toUpperCase() != rStream) {
+      return false;
+    }
+    final p = _pct(item);
+    if (rScore == 'Passed' && p < 50) return false;
+    if (rScore == 'Failed' && p >= 50) return false;
+    if (rDate != 'All') {
+      final d = _when(item);
+      if (d == null) return false;
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final from = rDate == 'Today'
+          ? today
+          : today.subtract(Duration(days: rDate == '7 days' ? 6 : 29));
+      if (d.isBefore(from)) return false;
+    }
+    final q = rSearch.trim().toLowerCase();
+    if (q.isNotEmpty) {
+      final name = (item['userName'] ?? item['name'] ?? '').toString().toLowerCase();
+      final phone = (item['userPhone'] ?? item['phone'] ?? '').toString();
+      if (!name.contains(q) && !phone.contains(q)) return false;
+    }
+    return true;
+  }
+
+  int get _activeResultFilters =>
+      (rStream != 'All' ? 1 : 0) +
+      (rScore != 'All' ? 1 : 0) +
+      (rDate != 'All' ? 1 : 0) +
+      (rSearch.trim().isNotEmpty ? 1 : 0);
+
   List<dynamic> _getFilteredResults(String requestedType) {
+    final list = _getTypeResults(requestedType)
+        .where((e) => e is Map && _passesResultFilters(e))
+        .toList();
+    if (rSort == 'Highest') {
+      list.sort((a, b) => _pct(b).compareTo(_pct(a)));
+    } else if (rSort == 'Lowest') {
+      list.sort((a, b) => _pct(a).compareTo(_pct(b)));
+    } else {
+      list.sort((a, b) {
+        final da = _when(a), db = _when(b);
+        if (da == null || db == null) return 0;
+        return db.compareTo(da);
+      });
+    }
+    return list;
+  }
+
+  List<dynamic> _getTypeResults(String requestedType) {
     final wanted = requestedType.toLowerCase();
 
     return resultsList.where((item) {
@@ -643,7 +716,10 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
 
   void _changeLanguage(String value) {
     if (selectedLanguage == value) return;
-    setState(() => selectedLanguage = value);
+    setState(() {
+      selectedLanguage = value;
+      if (value != 'English') rStream = 'All'; // streams are English only
+    });
     fetchLiveTest();
     if (selectedTab == 1) fetchResults();
   }
@@ -1747,19 +1823,124 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
                 title,
                 const SizedBox(height: 11),
                 selectors,
+                const SizedBox(height: 10),
+                _resultFilterRow(),
               ],
             );
           }
 
-          return Row(
+          return Column(
             children: [
-              Expanded(flex: 5, child: title),
-              const SizedBox(width: 18),
-              SizedBox(width: 390, child: selectors),
+              Row(
+                children: [
+                  Expanded(flex: 5, child: title),
+                  const SizedBox(width: 18),
+                  SizedBox(width: 390, child: selectors),
+                ],
+              ),
+              const SizedBox(height: 10),
+              _resultFilterRow(),
             ],
           );
         },
       ),
+    );
+  }
+
+  // 🔎 search + stream + score + date + sort
+  Widget _resultFilterRow() {
+    Widget menu(String label, String value, List<String> items, ValueChanged<String> pick,
+        {String Function(String)? show}) {
+      final on = value != items.first;
+      return PopupMenuButton<String>(
+        tooltip: label,
+        onSelected: (v) => setState(() => pick(v)),
+        itemBuilder: (_) => [
+          for (final i in items)
+            PopupMenuItem(
+              value: i,
+              child: Text(
+                show != null ? show(i) : i,
+                style: GoogleFonts.poppins(
+                  fontSize: 12,
+                  fontWeight: i == value ? FontWeight.w700 : FontWeight.w400,
+                ),
+              ),
+            ),
+        ],
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: on ? navy : soft,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: on ? navy : border),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                on ? (show != null ? show(value) : value) : label,
+                style: GoogleFonts.poppins(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: on ? Colors.white : text,
+                ),
+              ),
+              Icon(Icons.arrow_drop_down_rounded, size: 18, color: on ? Colors.white : secondary),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        SizedBox(
+          width: 210,
+          height: 38,
+          child: TextField(
+            onChanged: (v) => setState(() => rSearch = v),
+            style: GoogleFonts.poppins(fontSize: 12),
+            decoration: InputDecoration(
+              hintText: 'Search name or phone',
+              hintStyle: GoogleFonts.poppins(fontSize: 11.5, color: secondary),
+              prefixIcon: const Icon(Icons.search_rounded, size: 18, color: secondary),
+              filled: true,
+              fillColor: soft,
+              contentPadding: EdgeInsets.zero,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(color: border),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(color: border),
+              ),
+            ),
+          ),
+        ),
+        if (selectedLanguage == 'English')
+          menu('Stream', rStream, const ['All', 'A', 'B', 'C', 'D', 'E'], (v) => rStream = v,
+              show: (v) => v == 'All' ? 'All streams' : StreamNames.of(v)),
+        menu('Score', rScore, const ['All', 'Passed', 'Failed'], (v) => rScore = v,
+            show: (v) => v == 'All' ? 'All scores' : (v == 'Passed' ? 'Passed (50%+)' : 'Failed (below 50%)')),
+        menu('Date', rDate, const ['All', 'Today', '7 days', '30 days'], (v) => rDate = v,
+            show: (v) => v == 'All' ? 'Any date' : (v == 'Today' ? 'Today' : 'Last $v')),
+        menu('Sort', rSort, const ['Newest', 'Highest', 'Lowest'], (v) => rSort = v,
+            show: (v) => v == 'Newest' ? 'Newest first' : (v == 'Highest' ? 'Highest score' : 'Lowest score')),
+        if (_activeResultFilters > 0)
+          TextButton(
+            onPressed: () => setState(() {
+              rStream = 'All';
+              rScore = 'All';
+              rDate = 'All';
+            }),
+            child: Text('Clear', style: GoogleFonts.poppins(fontSize: 11.5, color: error, fontWeight: FontWeight.w600)),
+          ),
+      ],
     );
   }
 
@@ -1847,7 +2028,10 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
   Widget _resultCard(dynamic result, Color accent) {
     final map = result is Map ? result : <dynamic, dynamic>{};
     final name = (map['userName'] ?? map['name'] ?? 'Unknown').toString();
-    final phone = (map['userPhone'] ?? map['phone'] ?? 'No phone').toString();
+    final stream = StreamNames.of(map['stream']);
+    final phone0 = (map['userPhone'] ?? map['phone'] ?? 'No phone').toString();
+    // 🧩 "98765… • Stream E2"
+    final phone = stream.isEmpty ? phone0 : '$phone0 • $stream';
     final score = _asInt(map['score']);
     final total = _asInt(map['totalQuestions']);
     final percentage = total > 0

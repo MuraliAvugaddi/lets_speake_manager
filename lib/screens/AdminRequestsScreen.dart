@@ -11,6 +11,7 @@ import 'package:lets_speake_manager/Api/api_headers.dart';
 import 'package:lets_speake_manager/Api/batch_slots.dart';
 import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:lets_speake_manager/Api/stream_names.dart'; // 🧩 A → Stream E1
 
 const Color _primary = Color(0xFF0F5A87);
 const Color _teal = Color(0xFF28C2C2);
@@ -635,9 +636,9 @@ class _AdminRequestsScreenState extends State<AdminRequestsScreen> {
               ),
               _Drop(
                 icon: Icons.groups_rounded,
-                label: 'Section',
+                label: 'Stream',
                 value: section,
-                items: [('', 'All sections'), for (final s in _sections) (s, 'Section $s')],
+                items: [('', 'All streams'), for (final s in _sections) (s, '${StreamNames.of(s)}')],
                 onChanged: (v) => _set(() => section = v),
               ),
               _Drop(

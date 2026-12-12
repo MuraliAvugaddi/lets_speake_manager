@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'package:lets_speake_manager/Api/ApiendPoints.dart';
 import 'package:lets_speake_manager/Api/api_headers.dart';
 import 'package:lets_speake_manager/Api/batch_slots.dart';
+import 'package:lets_speake_manager/Api/stream_names.dart'; // 🧩 A → Stream E1
 import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
 import 'package:lets_speake_manager/screens/AttendanceReportScreen.dart';
 import 'package:lets_speake_manager/screens/AdminHolidayScreen.dart';
@@ -58,6 +59,7 @@ class _AdimeStudentAttdance_screenState
   String selectedMode = "All";
   String selectedStatus = "All";
   String selectedPractice = "All"; // All | Practiced | Not practiced
+  String selectedSection = "All"; // 🧩 online stream: All | A (Stream E1) | B (Stream E2) …
   String searchQuery = "";
 
   final TextEditingController searchController = TextEditingController();
@@ -245,26 +247,50 @@ class _AdimeStudentAttdance_screenState
               ? (status == "Partial" || status == "Late")
               : status == selectedStatus);
 
+      // 🧩 Stream filter → only ONLINE students of that stream
+      final matchSection = selectedSection == "All" || _inStream(s, selectedSection);
+
       final practiced = s['practiced'] == true;
       final matchPractice =
           selectedPractice == "All" ||
           (selectedPractice == "Practiced" ? practiced : !practiced);
 
-      return matchQuery && matchStatus && matchPractice;
+      return matchQuery && matchStatus && matchPractice && matchSection;
     }).toList();
   }
 
-  int get totalCount => combinedList.length;
+  bool _inStream(dynamic s, String sec) =>
+      (s['userMode'] ?? s['mode'] ?? '').toString().toLowerCase() == 'online' &&
+      (s['section'] ?? '').toString().toUpperCase() == sec;
+
+  // 🧩 sections in the list loaded now (A, B, C …) → "Stream E1, E2, E3 …"
+  List<String> get loadedSections {
+    final set = <String>{};
+    for (final s in combinedList) {
+      final sec = (s['section'] ?? '').toString().trim().toUpperCase();
+      if (_inStream(s, sec) && StreamNames.of(sec).isNotEmpty) set.add(sec);
+    }
+    return set.toList()..sort();
+  }
+
+  int _sectionCount(String sec) => combinedList.where((s) => _inStream(s, sec)).length;
+
+  // 🧩 the top numbers follow the chosen stream (E1 → only E1 students)
+  List<dynamic> get _scoped => selectedSection == 'All'
+      ? combinedList
+      : combinedList.where((s) => _inStream(s, selectedSection)).toList();
+
+  int get totalCount => _scoped.length;
   int get presentCount =>
-      combinedList.where((s) => s['status'] == 'Present').length;
-  int get partialCount => combinedList
+      _scoped.where((s) => s['status'] == 'Present').length;
+  int get partialCount => _scoped
       .where((s) => s['status'] == 'Partial' || s['status'] == 'Late')
       .length;
   int get absentCount =>
-      combinedList.where((s) => s['status'] == 'Absent').length;
+      _scoped.where((s) => s['status'] == 'Absent').length;
   // 🎤 Speaking practice marked by the trainer in the live class
   int get practicedCount =>
-      combinedList.where((s) => s['practiced'] == true).length;
+      _scoped.where((s) => s['practiced'] == true).length;
 
   @override
   Widget build(BuildContext context) {
@@ -404,6 +430,7 @@ class _AdimeStudentAttdance_screenState
                 _buildAppliedFilters(isWeb: isWeb),
                 _buildHolidayBanner(isWeb: isWeb),
                 _buildMetrics(isWeb: isWeb),
+                _buildStreamStrip(isWeb: isWeb), // 🧩 E1 / E2 … present / late / absent
                 _buildBatchSummaryStrip(isWeb: isWeb),
                 _buildOtherBatchBanner(isWeb: isWeb),
                 Expanded(
@@ -564,6 +591,7 @@ class _AdimeStudentAttdance_screenState
       (selectedBatch != 'All' ? 1 : 0) +
       (selectedMode != 'All' ? 1 : 0) +
       (selectedPractice != 'All' ? 1 : 0) +
+      (selectedSection != 'All' ? 1 : 0) +
       (selectedStatus != 'All' ? 1 : 0);
 
   void _clearAllFilters() {
@@ -578,6 +606,7 @@ class _AdimeStudentAttdance_screenState
       selectedBatch = 'All';
       selectedMode = 'All';
       selectedPractice = 'All';
+      selectedSection = 'All';
       selectedStatus = 'All';
     });
     if (needFetch) fetchAttendanceData();
@@ -709,6 +738,13 @@ class _AdimeStudentAttdance_screenState
         },
       );
     }
+    if (selectedSection != 'All') {
+      add(
+        StreamNames.of(selectedSection),
+        const Color(0xFF0F8C8C),
+        () => setState(() => selectedSection = 'All'),
+      );
+    }
     if (selectedPractice != 'All') {
       add(
         selectedPractice,
@@ -759,6 +795,7 @@ class _AdimeStudentAttdance_screenState
     String dBatch = selectedBatch;
     String dMode = selectedMode;
     String dPractice = selectedPractice;
+    String dSection = selectedSection;
     String active = 'class';
 
     final groups = <Map<String, dynamic>>[
@@ -766,6 +803,7 @@ class _AdimeStudentAttdance_screenState
       {'key': 'stage', 'title': 'Stage', 'icon': Icons.layers_rounded},
       {'key': 'batch', 'title': 'Class timing', 'icon': Icons.schedule_rounded},
       {'key': 'mode', 'title': 'Online / Offline', 'icon': Icons.wifi_rounded},
+      {'key': 'section', 'title': 'Stream (online)', 'icon': Icons.view_stream_rounded},
       {
         'key': 'practice',
         'title': 'Speaking practice',
@@ -783,6 +821,8 @@ class _AdimeStudentAttdance_screenState
           return dBatch != 'All';
         case 'mode':
           return dMode != 'All';
+        case 'section':
+          return dSection != 'All';
         default:
           return dPractice != 'All';
       }
@@ -888,6 +928,35 @@ class _AdimeStudentAttdance_screenState
                   color: m == 'Offline' ? const Color(0xFFC78B00) : navy,
                 ),
             ];
+          case 'section':
+            // 🧩 always E1–E5 (A–E); counts come from the list loaded now
+            const secs = ['A', 'B', 'C', 'D', 'E'];
+            final anyLoaded = loadedSections.isNotEmpty;
+            return [
+              option(
+                'All streams',
+                dSection == 'All',
+                () => setPanel(() => dSection = 'All'),
+                color: const Color(0xFF0F8C8C),
+              ),
+              for (final sec in secs)
+                option(
+                  StreamNames.of(sec),
+                  dSection == sec,
+                  () => setPanel(() => dSection = sec),
+                  count: '${_sectionCount(sec)}',
+                  color: const Color(0xFF0F8C8C),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+                child: Text(
+                  anyLoaded
+                      ? 'Online students only • counts are for the list loaded now'
+                      : 'Choose a stream, then Show results. (Counts appear after the server update.)',
+                  style: GoogleFonts.poppins(color: secondaryText, fontSize: 10),
+                ),
+              ),
+            ];
           default:
             return [
               option(
@@ -929,6 +998,7 @@ class _AdimeStudentAttdance_screenState
         dStage != 'All',
         dBatch != 'All',
         dMode != 'All',
+        dSection != 'All',
         dPractice != 'All',
       ].where((e) => e).length;
 
@@ -970,6 +1040,7 @@ class _AdimeStudentAttdance_screenState
                           dStage = 'All';
                           dBatch = 'All';
                           dMode = 'All';
+                          dSection = 'All';
                           dPractice = 'All';
                         }),
                   child: Text(
@@ -1105,6 +1176,7 @@ class _AdimeStudentAttdance_screenState
                         selectedBatch = dBatch;
                         selectedMode = dMode;
                         selectedPractice = dPractice;
+                        selectedSection = dSection;
                       });
                       Navigator.of(ctx).pop();
                       if (needFetch) fetchAttendanceData();
@@ -1301,6 +1373,107 @@ class _AdimeStudentAttdance_screenState
             borderRadius: BorderRadius.circular(6),
           ),
           child: const Icon(Icons.call_rounded, size: 12, color: success),
+        ),
+      ),
+    );
+  }
+
+  // =====================================================================
+  // 🧩 STREAM STRIP — one box per online stream (E1, E2 …):
+  //    present / total • late • absent. Tap a box → only that stream.
+  // =====================================================================
+  Widget _buildStreamStrip({required bool isWeb}) {
+    final secs = loadedSections;
+    if (secs.isEmpty) return const SizedBox.shrink();
+    const accent = Color(0xFF0F8C8C);
+
+    Widget box(String title, String sec, List<dynamic> list) {
+      final chosen = selectedSection == sec;
+      final total = list.length;
+      final present = list.where((s) => s['status'] == 'Present').length;
+      final late = list
+          .where((s) => s['status'] == 'Partial' || s['status'] == 'Late')
+          .length;
+      final absent = list.where((s) => s['status'] == 'Absent').length;
+      return InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => setState(
+          () => selectedSection = chosen && sec != 'All' ? 'All' : sec,
+        ),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: chosen ? accent.withOpacity(.10) : cardColor,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: chosen ? accent : borderColor,
+              width: chosen ? 1.5 : 1,
+            ),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.view_stream_rounded, size: 13, color: accent),
+                  const SizedBox(width: 4),
+                  Text(
+                    title,
+                    style: GoogleFonts.poppins(
+                      color: textColor,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '$present/$total',
+                    style: GoogleFonts.poppins(
+                      color: success,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              Text(
+                '$late late • $absent absent',
+                style: GoogleFonts.poppins(
+                  color: secondaryText,
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final online = combinedList
+        .where((s) => secs.any((sec) => _inStream(s, sec)))
+        .toList();
+    return Padding(
+      padding: EdgeInsets.fromLTRB(isWeb ? 24 : 14, 0, isWeb ? 24 : 14, 10),
+      child: SizedBox(
+        height: 62,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          children: [
+            box('All streams', 'All', online),
+            for (final sec in secs) ...[
+              const SizedBox(width: 8),
+              box(
+                StreamNames.of(sec),
+                sec,
+                combinedList.where((s) => _inStream(s, sec)).toList(),
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -2521,6 +2694,14 @@ class _AdimeStudentAttdance_screenState
                   child: Row(
                     children: [
                       _smallBadge(mode, modeColor),
+                      // 🧩 stream badge (E1, E2 …) for online English students
+                      if (isOnline && StreamNames.of(student['section']).isNotEmpty) ...[
+                        const SizedBox(width: 4),
+                        _smallBadge(
+                          StreamNames.of(student['section']).replaceFirst('Stream ', ''),
+                          const Color(0xFF0F8C8C),
+                        ),
+                      ],
                       const SizedBox(width: 6),
                       Flexible(
                         child: Row(
