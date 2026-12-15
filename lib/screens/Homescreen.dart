@@ -43,6 +43,8 @@ import 'package:lets_speake_manager/screens/AdminModeChangesScreen.dart';
 import 'package:lets_speake_manager/screens/AdminTestDraftsScreen.dart';
 import 'package:lets_speake_manager/screens/AdminDropoutsScreen.dart';
 import 'package:lets_speake_manager/screens/AdminPromoteScreen.dart';
+import 'package:lets_speake_manager/screens/AdminPromotionRequestsScreen.dart'; // 📝 trainer promotions
+import 'package:lets_speake_manager/screens/AdminCourseCompletedScreen.dart'; // 🎓 course completed
 import 'package:lets_speake_manager/screens/AdminLiveClassesScreen.dart';
 import 'package:lets_speake_manager/Api/admin_live.dart';
 import 'package:lets_speake_manager/Api/admin_badges.dart';
@@ -234,6 +236,24 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
       color: Color(0xFF16A66A),
     ),
 
+    // 📝 trainers' end-of-month decisions → approve, pick the stream
+    _AdminModule(
+      index: 24,
+      title: 'Trainer Promotions',
+      subtitle: 'Promote • stay • dropout • need to talk',
+      icon: Icons.how_to_reg_rounded,
+      color: Color(0xFF16A66A),
+    ),
+
+    // 🎓 finished the whole course (all material, no classes)
+    _AdminModule(
+      index: 25,
+      title: 'Course Completed',
+      subtitle: 'Who finished English / Hindi',
+      icon: Icons.school_rounded,
+      color: Color(0xFF0E7490),
+    ),
+
     // 🚪 students who stopped in the middle (principal calls them)
     _AdminModule(
       index: 15,
@@ -294,7 +314,7 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
   // ============================================================
 
   static const int pageCount =
-      24; // 23 = Speaking Clubs, 22 = Staff Accounts, 21 = Student Requests, 20 = Stage Messages, 19 = Study Material, 12 = App Update, 13 = Converted Students, 14 = Trainer Tests, 15 = Dropouts, 16 = Watch Live Classes, 17 = Promote Students, 18 = Hindi Stage Merge
+      26; // 25 = Course Completed, 24 = Trainer Promotions, // 23 = Speaking Clubs, 22 = Staff Accounts, 21 = Student Requests, 20 = Stage Messages, 19 = Study Material, 12 = App Update, 13 = Converted Students, 14 = Trainer Tests, 15 = Dropouts, 16 = Watch Live Classes, 17 = Promote Students, 18 = Hindi Stage Merge
 
   final List<Widget?> _pages = List<Widget?>.filled(pageCount, null);
 
@@ -448,6 +468,12 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
       // 🗣 speaking clubs — live status + club attendance
       case 23:
         return const AdminClubScreen();
+
+      case 24:
+        return const AdminPromotionRequestsScreen(embedded: true);
+
+      case 25:
+        return const AdminCourseCompletedScreen(embedded: true);
 
       default:
         return const SizedBox.shrink();

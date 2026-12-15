@@ -1,0 +1,1141 @@
+// =========================================================================
+// 📝 TRAINER PROMOTIONS — what trainers decided at the end of the month
+//
+//   Trainer (Stage 1 • E2) sends for each student:
+//     ⬆️ Promote · 🔁 Stay back · 🚪 Dropout (+reason) · 📞 Need to talk
+//   Here the admin / manager sees it per trainer class, with stages done,
+//   fees and attendance, and approves:
+//     Promote  → next stage; admin picks the stream there (all to one stream,
+//                or split: 10 to E1, 10 to E2 …) and sees how full each stream is
+//     Stay     → stays in the same stage
+//     Dropout  → dropout (study material Stage 1 … now stays open)
+//     Talk     → call / WhatsApp, write call notes, then decide
+//   Nothing changes for a student until it is approved here.
+// =========================================================================
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:lets_speake_manager/Api/ApiendPoints.dart';
+import 'package:lets_speake_manager/Api/api_headers.dart';
+import 'package:lets_speake_manager/Api/admin_badges.dart';
+import 'package:lets_speake_manager/Api/admin_live.dart';
+import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+const Color _text = Color(0xFF173A52);
+const Color _secondary = Color(0xFF6B8496);
+const Color _border = Color(0xFFD5E5EE);
+const Color _bg = Color(0xFFF5FAFD);
+const Color _navy = Color(0xFF0A4A75);
+const Color _green = Color(0xFF16A66A);
+const Color _blue = Color(0xFF2E86C9);
+const Color _red = Color(0xFFE45757);
+const Color _amber = Color(0xFFE59E1B);
+
+const _sections = ['A', 'B', 'C', 'D', 'E'];
+String _stream(String? s) {
+  final i = _sections.indexOf((s ?? '').toUpperCase());
+  return i < 0 ? '' : 'E${i + 1}';
+}
+
+String _stageLabel(String? s) => (s ?? '').replaceAll('stage', 'Stage ');
+
+class _D {
+  final String key, label;
+  final IconData icon;
+  final Color color;
+  const _D(this.key, this.label, this.icon, this.color);
+}
+
+const _decisions = [
+  _D('promote', 'Promote', Icons.arrow_upward_rounded, _green),
+  _D('stay', 'Stay back', Icons.replay_rounded, _blue),
+  _D('dropout', 'Dropout', Icons.logout_rounded, _red),
+  _D('talk', 'Need to talk', Icons.phone_in_talk_rounded, _amber),
+];
+_D _dOf(String? k) => _decisions.firstWhere((d) => d.key == k, orElse: () => _decisions.first);
+
+Future<({bool ok, String message, Map<String, dynamic> data})> _api(String method, String path, {Map? body}) async {
+  try {
+    final uri = Uri.parse('${ApiEndpoints.baseUrl}$path');
+    final res = method == 'GET'
+        ? await http.get(uri, headers: ApiHeaders.auth()).timeout(const Duration(seconds: 30))
+        : await http.post(uri, headers: ApiHeaders.json(), body: jsonEncode(body ?? {})).timeout(const Duration(seconds: 60));
+    final d = jsonDecode(res.body);
+    final m = d is Map ? Map<String, dynamic>.from(d) : <String, dynamic>{};
+    return (ok: res.statusCode == 200, message: (m['message'] ?? '').toString(), data: m);
+  } catch (_) {
+    return (ok: false, message: 'No internet / server not reachable', data: <String, dynamic>{});
+  }
+}
+
+void _snack(String title, String msg, Color c) => Get.snackbar(title, msg,
+    backgroundColor: c.withOpacity(0.95),
+    colorText: Colors.white,
+    snackPosition: SnackPosition.TOP,
+    margin: const EdgeInsets.all(14),
+    duration: const Duration(seconds: 4));
+
+Future<void> _dial(String phone, {bool whatsapp = false}) async {
+  final d = phone.replaceAll(RegExp(r'\D'), '');
+  final ten = d.length > 10 ? d.substring(d.length - 10) : d;
+  await launchUrl(whatsapp ? Uri.parse('https://wa.me/91$ten') : Uri.parse('tel:+91$ten'),
+      mode: LaunchMode.externalApplication);
+}
+
+class AdminPromotionRequestsScreen extends StatefulWidget {
+  final bool embedded;
+  const AdminPromotionRequestsScreen({super.key, this.embedded = false});
+
+  @override
+  State<AdminPromotionRequestsScreen> createState() => _AdminPromotionRequestsScreenState();
+}
+
+class _AdminPromotionRequestsScreenState extends State<AdminPromotionRequestsScreen> {
+  String _status = 'pending'; // pending | approved | rejected
+  String _decision = 'all';
+  bool _loading = true;
+  bool _busy = false;
+  Map<String, dynamic> _summary = {};
+  List<Map<String, dynamic>> _groups = [];
+  final Set<String> _selected = {};
+  final Set<String> _open = {}; // expanded groups
+  String _month = ''; // history tabs: '' = this month
+  List<Map<String, dynamic>> _months = [];
+
+  // 🔄 auto-refresh: live signal from the server + every 30 s (admin stays logged in)
+  Timer? _poll;
+  void Function()? _stopLive;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _stopLive = AdminLive.on(['promotion_request', 'student_update'], () => _load(silent: true),
+        debounce: const Duration(seconds: 1));
+    _poll = Timer.periodic(const Duration(seconds: 30), (_) => _load(silent: true));
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    _stopLive?.call();
+    super.dispose();
+  }
+
+  Future<void> _load({bool silent = false}) async {
+    if (_busy && silent) return;
+    if (!silent) setState(() => _loading = true);
+    final month = _status != 'pending' && _month.isNotEmpty ? '&month=$_month' : '';
+    final r = await _api('GET', '/admin/promotion-requests?status=$_status$month');
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      if (r.ok) {
+        _summary = Map<String, dynamic>.from(r.data['summary'] ?? {});
+        _groups = List<Map<String, dynamic>>.from((r.data['groups'] ?? []).map((g) => Map<String, dynamic>.from(g)));
+        _months = List<Map<String, dynamic>>.from((r.data['months'] ?? []).map((m) => Map<String, dynamic>.from(m)));
+        if (_status != 'pending' && _month.isEmpty && _months.isNotEmpty) _month = '${_months.first['month']}';
+        if (_open.isEmpty && _groups.isNotEmpty) _open.add(_groups.first['key'].toString());
+      } else if (!silent) {
+        _snack('Could not load', r.message, _red);
+      }
+      _selected.removeWhere((id) => !_allRows.any((x) => x['id'] == id));
+    });
+  }
+
+  List<Map<String, dynamic>> _rowsOf(Map g) =>
+      List<Map<String, dynamic>>.from((g['rows'] ?? []).map((x) => Map<String, dynamic>.from(x)))
+          .where((x) => _decision == 'all' || x['decision'] == _decision)
+          .toList();
+
+  List<Map<String, dynamic>> get _allRows => [for (final g in _groups) ..._rowsOf(g)];
+
+  // ------------------------------------------------------------- actions
+  Future<void> _decide(List<Map<String, dynamic>> items, {String note = ''}) async {
+    if (items.isEmpty) return;
+    setState(() => _busy = true);
+    final r = await _api('POST', '/admin/promotion-requests/decide', body: {'items': items, 'note': note});
+    if (!mounted) return;
+    setState(() => _busy = false);
+    final results = List<Map>.from(r.data['results'] ?? []);
+    final bad = results.where((x) => x['ok'] != true).toList();
+    _snack(
+      r.ok && bad.isEmpty ? 'Done ✅' : (r.ok ? 'Done, some skipped' : 'Not done'),
+      [r.message, ...bad.take(4).map((x) => '${x['name'] ?? ''}: ${x['reason']}')].join('\n'),
+      r.ok && bad.isEmpty ? _green : _amber,
+    );
+    _selected.clear();
+    await _load();
+  }
+
+  /// Approve the selected rows of one group. Promote rows → stream picker first.
+  Future<void> _approve(Map<String, dynamic> group, List<Map<String, dynamic>> rows, {String? asDecision}) async {
+    if (rows.isEmpty) return;
+    final promote = rows.where((x) => (asDecision ?? x['decision']) == 'promote').toList();
+    final others = rows.where((x) => (asDecision ?? x['decision']) != 'promote').toList();
+
+    final items = <Map<String, dynamic>>[];
+    if (promote.isNotEmpty) {
+      final picked = await _pickStreams(group, promote);
+      if (picked == null) return;
+      for (final x in promote) {
+        items.add({
+          'id': x['id'],
+          'action': 'approve',
+          if (asDecision != null) 'decision': asDecision,
+          if (picked[x['id']] != null) 'toSection': picked[x['id']],
+        });
+      }
+    }
+    if (others.isNotEmpty) {
+      String? reason;
+      if (asDecision == 'dropout') {
+        reason = await _askText('Why is ${others.first['studentName']} dropping out?', 'Reason', required: true,
+            initial: (others.first['reason'] ?? '').toString());
+        if (reason == null) return;
+      } else {
+        final lines = others.map((x) {
+          final d = _dOf(asDecision ?? x['decision']);
+          return '• ${x['studentName']} — ${d.label}${d.key == 'dropout' ? ' (${x['reason']})' : ''}';
+        }).join('\n');
+        final ok = await Get.dialog<bool>(AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: Text('Approve ${others.length}?', style: GoogleFonts.poppins(fontWeight: FontWeight.w700, color: _text)),
+          content: SingleChildScrollView(child: Text(lines, style: GoogleFonts.poppins(fontSize: 12.5, color: _text))),
+          actions: [
+            TextButton(onPressed: () => Get.back(result: false), child: const Text('Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: _navy, foregroundColor: Colors.white),
+              onPressed: () => Get.back(result: true),
+              child: const Text('Approve'),
+            ),
+          ],
+        ));
+        if (ok != true) return;
+      }
+      for (final x in others) {
+        items.add({
+          'id': x['id'],
+          'action': 'approve',
+          if (asDecision != null) 'decision': asDecision,
+          if (reason != null) 'reason': reason,
+        });
+      }
+    }
+    await _decide(items);
+  }
+
+  Future<void> _reject(List<Map<String, dynamic>> rows) async {
+    if (rows.isEmpty) return;
+    final note = await _askText('Say no to ${rows.length} request${rows.length == 1 ? '' : 's'}?',
+        'Note for the trainer (optional)', required: false);
+    if (note == null) return;
+    await _decide([for (final x in rows) {'id': x['id'], 'action': 'reject'}], note: note);
+  }
+
+  Future<String?> _askText(String title, String hint, {required bool required, String initial = ''}) {
+    final c = TextEditingController(text: initial);
+    return Get.dialog<String>(StatefulBuilder(builder: (context, setLocal) {
+      final ok = !required || c.text.trim().length >= 3;
+      return AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Text(title, style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w700, color: _text)),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          maxLines: 3,
+          onChanged: (_) => setLocal(() {}),
+          decoration: InputDecoration(hintText: hint, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
+        ),
+        actions: [
+          TextButton(onPressed: () => Get.back(), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: _navy, foregroundColor: Colors.white),
+            onPressed: ok ? () => Get.back(result: c.text.trim()) : null,
+            child: const Text('OK'),
+          ),
+        ],
+      );
+    }));
+  }
+
+  /// 🧭 Promote → which stream of the next stage? Shows how full each stream is.
+  /// Returns request id → section ("A"…"E") — empty map when no stream is needed.
+  Future<Map<String, String?>?> _pickStreams(Map<String, dynamic> group, List<Map<String, dynamic>> rows) async {
+    final language = group['language'].toString();
+    // streams only for English online students going to a next stage
+    final needs = rows.where((x) {
+      final st = Map<String, dynamic>.from(x['student'] ?? {});
+      return language == 'English' && x['next'] != null && st['mode'] == 'online';
+    }).toList();
+    if (needs.isEmpty) {
+      final last = rows.any((x) => x['next'] == null);
+      final ok = await Get.dialog<bool>(AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Text(last ? 'Course completed 🎓' : 'Promote ${rows.length}?',
+            style: GoogleFonts.poppins(fontWeight: FontWeight.w700, color: _text)),
+        content: Text(
+          rows.map((x) => '• ${x['studentName']} → ${x['next'] == null ? 'Course completed' : _stageLabel(x['next'])}').join('\n'),
+          style: GoogleFonts.poppins(fontSize: 12.5, color: _text),
+        ),
+        actions: [
+          TextButton(onPressed: () => Get.back(result: false), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: _green, foregroundColor: Colors.white),
+            onPressed: () => Get.back(result: true),
+            child: const Text('Promote'),
+          ),
+        ],
+      ));
+      return ok == true ? <String, String?>{} : null;
+    }
+    final next = needs.first['next'].toString();
+    final load = await _api('GET', '/admin/promotion-requests/stream-load?language=$language&stage=$next');
+    if (!load.ok) {
+      _snack('Could not load streams', load.message, _red);
+      return null;
+    }
+    if (!mounted) return null;
+    return showModalBottomSheet<Map<String, String?>>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (_) => _StreamPickerSheet(
+        language: language,
+        nextStage: next,
+        rows: rows,
+        needs: needs,
+        load: load.data,
+      ),
+    );
+  }
+
+  Future<void> _talkSheet(Map<String, dynamic> group, Map<String, dynamic> x) async {
+    final res = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (_) => _TalkSheet(row: x, pending: _status == 'pending'),
+    );
+    if (res == null) {
+      await _load(); // notes may have been added
+      return;
+    }
+    // res = final decision chosen after the call
+    if (res == 'close') {
+      await _decide([{'id': x['id'], 'action': 'approve', 'decision': 'stay'}]);
+    } else {
+      await _approve(group, [x], asDecision: res);
+    }
+  }
+
+  // ------------------------------------------------------------- UI
+  @override
+  Widget build(BuildContext context) {
+    final wide = MediaQuery.of(context).size.width >= 700;
+    final groups = _groups.where((g) => _rowsOf(g).isNotEmpty).toList();
+    return Scaffold(
+      backgroundColor: _bg,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        foregroundColor: _text,
+        surfaceTintColor: Colors.white,
+        elevation: 0,
+        iconTheme: const IconThemeData(color: _text),
+        actionsIconTheme: const IconThemeData(color: _text),
+        automaticallyImplyLeading: !widget.embedded,
+        leading: widget.embedded && AdminShellNavigation.shouldShowMenuButton(context)
+            ? IconButton(icon: AdminMenuIcon(Icons.menu_rounded), onPressed: AdminShellNavigation.openDrawer)
+            : null,
+        titleSpacing: widget.embedded && !AdminShellNavigation.shouldShowMenuButton(context) ? 20.0 : null,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Trainer Promotions', style: GoogleFonts.poppins(fontWeight: FontWeight.w800, fontSize: 17, color: _text)),
+            Text('Promote • stay back • dropout • need to talk',
+                style: GoogleFonts.poppins(fontSize: 10.5, color: _secondary)),
+          ],
+        ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: Row(children: [
+              Container(width: 8, height: 8, decoration: const BoxDecoration(color: _green, shape: BoxShape.circle)),
+              const SizedBox(width: 6),
+              Text('Live', style: GoogleFonts.poppins(fontSize: 11.5, color: _secondary, fontWeight: FontWeight.w600)),
+            ]),
+          ),
+        ],
+        bottom: const PreferredSize(preferredSize: Size.fromHeight(1), child: Divider(height: 1, color: _border)),
+      ),
+      body: Stack(
+        children: [
+          RefreshIndicator(
+            onRefresh: _load,
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(wide ? 22 : 12, 14, wide ? 22 : 12, 40),
+              children: [
+                if (_status == 'pending') _howItWorks(),
+                _statusTabs(),
+                if (_status != 'pending') ...[const SizedBox(height: 10), _monthBar()],
+                const SizedBox(height: 10),
+                _decisionChips(),
+                const SizedBox(height: 12),
+                if (_loading)
+                  const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator()))
+                else if (groups.isEmpty)
+                  _empty()
+                else
+                  for (final g in groups) _groupCard(g, wide),
+              ],
+            ),
+          ),
+          if (_busy)
+            Container(color: Colors.black12, child: const Center(child: CircularProgressIndicator())),
+        ],
+      ),
+    );
+  }
+
+  Widget _howItWorks() {
+    Widget step(String n, String t) => Expanded(
+          child: Row(children: [
+            CircleAvatar(
+                radius: 11,
+                backgroundColor: _navy,
+                child: Text(n, style: GoogleFonts.poppins(fontSize: 11, color: Colors.white, fontWeight: FontWeight.w700))),
+            const SizedBox(width: 6),
+            Flexible(child: Text(t, style: GoogleFonts.poppins(fontSize: 11.5, color: _text, fontWeight: FontWeight.w500))),
+          ]),
+        );
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: _border)),
+      child: Row(children: [
+        step('1', 'Trainer sends at month end'),
+        step('2', 'You approve or say no'),
+        step('3', 'Student moves automatically'),
+      ]),
+    );
+  }
+
+  Widget _monthBar() => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [
+          const Icon(Icons.calendar_month_rounded, size: 18, color: _navy),
+          const SizedBox(width: 8),
+          for (final m in _months)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: ChoiceChip(
+                showCheckmark: false,
+                selectedColor: _navy,
+                backgroundColor: Colors.white,
+                side: BorderSide(color: _month == m['month'] ? _navy : _border),
+                label: Text('${m['label']}',
+                    style: GoogleFonts.poppins(
+                        fontSize: 12, fontWeight: FontWeight.w600, color: _month == m['month'] ? Colors.white : _text)),
+                selected: _month == m['month'],
+                onSelected: (_) {
+                  setState(() {
+                    _month = '${m['month']}';
+                    _open.clear();
+                  });
+                  _load();
+                },
+              ),
+            ),
+        ]),
+      );
+
+  Widget _statusTabs() {
+    Widget tab(String key, String label) => Expanded(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () {
+              if (_status == key) return;
+              setState(() {
+                _status = key;
+                _selected.clear();
+                _open.clear();
+              });
+              _load();
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              decoration: BoxDecoration(
+                color: _status == key ? _navy : Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: _status == key ? _navy : _border),
+              ),
+              child: Text(label,
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.poppins(
+                      fontSize: 12.5, fontWeight: FontWeight.w700, color: _status == key ? Colors.white : _text)),
+            ),
+          ),
+        );
+    return Row(children: [
+      tab('pending', 'Waiting (${_summary['total'] ?? 0})'),
+      const SizedBox(width: 8),
+      tab('approved', 'Approved ✓'),
+      const SizedBox(width: 8),
+      tab('rejected', 'Said no ✕'),
+    ]);
+  }
+
+  Widget _decisionChips() {
+    int countOf(String k) {
+      if (_status == 'pending') return (_summary[k] ?? 0) as int;
+      var n = 0;
+      for (final g in _groups) {
+        for (final x in List.from(g['rows'] ?? [])) {
+          if (k == 'all' || x['decision'] == k) n++;
+        }
+      }
+      return n;
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(children: [
+        _chip('all', 'All', Icons.list_alt_rounded, _navy,
+            _status == 'pending' ? (_summary['total'] ?? 0) as int : countOf('all')),
+        for (final d in _decisions) _chip(d.key, d.label, d.icon, d.color, countOf(d.key)),
+      ]),
+    );
+  }
+
+  Widget _chip(String key, String label, IconData icon, Color color, int n) {
+    final on = _decision == key;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => setState(() {
+          _decision = key;
+          _selected.clear();
+        }),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            color: on ? color : color.withOpacity(0.08),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(children: [
+            Icon(icon, size: 15, color: on ? Colors.white : color),
+            const SizedBox(width: 5),
+            Text('$label  $n',
+                style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: on ? Colors.white : color)),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _empty() => Padding(
+        padding: const EdgeInsets.only(top: 60),
+        child: Column(children: [
+          const Icon(Icons.inbox_rounded, size: 48, color: _secondary),
+          const SizedBox(height: 10),
+          Text(
+            _status == 'pending' ? 'No trainer requests waiting' : 'Nothing here yet',
+            style: GoogleFonts.poppins(color: _secondary, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 4),
+          Text('Trainers send them from their app → Promotions',
+              style: GoogleFonts.poppins(color: _secondary, fontSize: 11.5)),
+        ]),
+      );
+
+  Widget _groupCard(Map<String, dynamic> g, bool wide) {
+    final key = g['key'].toString();
+    final rows = _rowsOf(g);
+    final open = _open.contains(key);
+    final counts = Map<String, dynamic>.from(g['counts'] ?? {});
+    final sel = rows.where((x) => _selected.contains(x['id'])).toList();
+    final pending = _status == 'pending';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _border),
+      ),
+      child: Column(children: [
+        InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: () => setState(() => open ? _open.remove(key) : _open.add(key)),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(children: [
+              CircleAvatar(
+                backgroundColor: _navy.withOpacity(0.1),
+                child: const Icon(Icons.co_present_rounded, color: _navy, size: 20),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${g['trainerName']}',
+                      style: GoogleFonts.poppins(fontSize: 14.5, fontWeight: FontWeight.w800, color: _text)),
+                  Text(g['title'].toString(), style: GoogleFonts.poppins(fontSize: 11.5, color: _secondary)),
+                  const SizedBox(height: 6),
+                  Wrap(spacing: 6, runSpacing: 4, children: [
+                    for (final d in _decisions)
+                      if ((counts[d.key] ?? 0) > 0) _mini('${d.label} ${counts[d.key]}', d.color),
+                  ]),
+                ]),
+              ),
+              Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: _secondary),
+            ]),
+          ),
+        ),
+        if (open) ...[
+          const Divider(height: 1, color: _border),
+          if (pending)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  TextButton.icon(
+                    onPressed: () => setState(() {
+                      final ids = rows.where((x) => x['stillInStage'] == true).map((x) => x['id'].toString());
+                      final all = ids.every(_selected.contains);
+                      if (all) {
+                        _selected.removeAll(ids);
+                      } else {
+                        _selected.addAll(ids);
+                      }
+                    }),
+                    icon: const Icon(Icons.select_all_rounded, size: 18),
+                    label: Text(sel.isEmpty ? 'Select many' : '${sel.length} selected',
+                        style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600)),
+                  ),
+                  if (sel.isNotEmpty) ...[
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(backgroundColor: _green, foregroundColor: Colors.white),
+                      onPressed: () => _approve(g, sel.where((x) => x['decision'] != 'talk').toList()),
+                      icon: const Icon(Icons.check_rounded, size: 18),
+                      label: Text('Approve ${sel.where((x) => x['decision'] != 'talk').length}', style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                    ),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(foregroundColor: _red, side: const BorderSide(color: _red)),
+                      onPressed: () => _reject(sel),
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      label: Text('Say no', style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          if (pending && sel.any((x) => x['decision'] == 'talk'))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+              child: Text('"Need to talk" students are decided one by one after the call (tap them).',
+                  style: GoogleFonts.poppins(fontSize: 11, color: _amber)),
+            ),
+          for (final x in rows) _row(g, x),
+          const SizedBox(height: 6),
+        ],
+      ]),
+    );
+  }
+
+  Widget _mini(String t, Color c) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(color: c.withOpacity(0.1), borderRadius: BorderRadius.circular(10)),
+        child: Text(t, style: GoogleFonts.poppins(fontSize: 10.5, fontWeight: FontWeight.w700, color: c)),
+      );
+
+  Widget _row(Map<String, dynamic> g, Map<String, dynamic> x) {
+    final d = _dOf(x['decision']);
+    final st = Map<String, dynamic>.from(x['student'] ?? {});
+    final att = Map<String, dynamic>.from(x['attendance'] ?? {});
+    final stillIn = x['stillInStage'] == true;
+    final pending = _status == 'pending';
+    final id = x['id'].toString();
+    final done = (st['stagesDoneCount'] ?? 0) as num;
+    final months = (st['monthsPending'] ?? 0) as num;
+    final fee = st['feeStatus'] == 'paid' ? 'Fee paid' : (months > 0 ? '$months month${months == 1 ? '' : 's'} fee pending' : 'Fee unpaid');
+    final feeColor = st['feeStatus'] == 'paid' ? _green : _red;
+    final talkNotes = List.from(x['talkNotes'] ?? []);
+    final result = _status == 'approved'
+        ? 'Done: ${_dOf(x['finalDecision'] ?? x['decision']).label}'
+            '${(x['toStage'] ?? '').toString().isNotEmpty ? ' → ${x['toStage'] == 'completed' ? 'Course completed 🎓' : _stageLabel(x['toStage'])}${_stream(x['toSection']).isNotEmpty ? ' • ${_stream(x['toSection'])}' : ''}' : ''}'
+            '${(x['decidedByName'] ?? '').toString().isNotEmpty ? ' • by ${x['decidedByName']}' : ''}'
+        : _status == 'rejected'
+            ? 'Said no${(x['adminNote'] ?? '').toString().isNotEmpty ? ': ${x['adminNote']}' : ''}'
+            : null;
+
+    return InkWell(
+      onTap: x['decision'] == 'talk' ? () => _talkSheet(g, x) : null,
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+        padding: const EdgeInsets.all(11),
+        decoration: BoxDecoration(
+          color: _selected.contains(id) ? d.color.withOpacity(0.06) : _bg,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: _selected.contains(id) ? d.color : _border),
+        ),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (pending)
+            Checkbox(
+              value: _selected.contains(id),
+              activeColor: d.color,
+              onChanged: stillIn ? (v) => setState(() => v == true ? _selected.add(id) : _selected.remove(id)) : null,
+            ),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Flexible(
+                  child: Text(x['studentName'].toString(),
+                      style: GoogleFonts.poppins(fontSize: 13.5, fontWeight: FontWeight.w700, color: _text)),
+                ),
+                const SizedBox(width: 6),
+                _mini(d.label, d.color),
+              ]),
+              const SizedBox(height: 3),
+              Text(
+                [
+                  _stageLabel(x['stage']),
+                  if (x['decision'] == 'promote') x['next'] == null ? '→ Course completed' : '→ ${_stageLabel(x['next'])}',
+                  if (_stream(st['section']).isNotEmpty) _stream(st['section']),
+                  (st['mode'] ?? '').toString(),
+                  (x['batchTime'] ?? '').toString(),
+                ].where((e) => e.toString().isNotEmpty).join('  •  '),
+                style: GoogleFonts.poppins(fontSize: 11, color: _secondary),
+              ),
+              const SizedBox(height: 4),
+              Wrap(spacing: 6, runSpacing: 4, children: [
+                _mini('$done stage${done == 1 ? '' : 's'} done', _navy),
+                _mini('Attendance ${att['percent'] ?? 0}%', (att['percent'] ?? 0) >= 75 ? _green : _amber),
+                _mini(fee, feeColor),
+                if (talkNotes.isNotEmpty) _mini('${talkNotes.length} call note${talkNotes.length == 1 ? '' : 's'}', _amber),
+              ]),
+              if ((x['reason'] ?? '').toString().isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text('Reason: ${x['reason']}', style: GoogleFonts.poppins(fontSize: 11.5, color: _red)),
+              ],
+              if ((x['note'] ?? '').toString().isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text('Trainer: ${x['note']}', style: GoogleFonts.poppins(fontSize: 11.5, color: _text)),
+              ],
+              if (pending && !stillIn)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('⚠️ Already moved / dropped since the trainer sent this — say no to clear it.',
+                      style: GoogleFonts.poppins(fontSize: 11, color: _amber, fontWeight: FontWeight.w600)),
+                ),
+              if (result != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(result,
+                      style: GoogleFonts.poppins(
+                          fontSize: 11.5, fontWeight: FontWeight.w600, color: _status == 'approved' ? _green : _red)),
+                ),
+              if (x['decision'] == 'talk' && pending && stillIn)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _amber,
+                      foregroundColor: Colors.white,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    onPressed: () => _talkSheet(g, x),
+                    icon: const Icon(Icons.phone_in_talk_rounded, size: 16),
+                    label: Text('Call & decide', style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700)),
+                  ),
+                ),
+              // ✅ one tap per student (no need to tick boxes)
+              if (x['decision'] != 'talk' && pending && stillIn)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Wrap(spacing: 8, runSpacing: 6, children: [
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: d.color,
+                        foregroundColor: Colors.white,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: _busy ? null : () => _approve(g, [x]),
+                      icon: const Icon(Icons.check_rounded, size: 16),
+                      label: Text(
+                        x['decision'] == 'promote'
+                            ? (x['next'] == null ? 'Approve • course completed' : 'Approve • ${_stageLabel(x['next'])}')
+                            : 'Approve ${d.label.toLowerCase()}',
+                        style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _red,
+                        side: const BorderSide(color: _red),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: _busy ? null : () => _reject([x]),
+                      icon: const Icon(Icons.close_rounded, size: 16),
+                      label: Text('Say no', style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700)),
+                    ),
+                  ]),
+                ),
+            ]),
+          ),
+          if ((st['phone'] ?? '').toString().isNotEmpty)
+            IconButton(
+              tooltip: 'Call',
+              onPressed: () => _dial(st['phone'].toString()),
+              icon: const Icon(Icons.call_rounded, color: _green, size: 20),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
+// =========================================================================
+// 🧭 STREAM PICKER — promote to the next stage: which stream for whom?
+// =========================================================================
+class _StreamPickerSheet extends StatefulWidget {
+  final String language, nextStage;
+  final List<Map<String, dynamic>> rows, needs;
+  final Map<String, dynamic> load;
+  const _StreamPickerSheet(
+      {required this.language, required this.nextStage, required this.rows, required this.needs, required this.load});
+
+  @override
+  State<_StreamPickerSheet> createState() => _StreamPickerSheetState();
+}
+
+class _StreamPickerSheetState extends State<_StreamPickerSheet> {
+  /// request id → section
+  final Map<String, String> _to = {};
+
+  List<Map<String, dynamic>> get _streams =>
+      List<Map<String, dynamic>>.from((widget.load['streams'] ?? []).map((s) => Map<String, dynamic>.from(s)));
+
+  @override
+  void initState() {
+    super.initState();
+    // start: everyone keeps their current stream (E2 → Stage 2 E2)
+    for (final x in widget.needs) {
+      final sec = (Map<String, dynamic>.from(x['student'] ?? {})['section'] ?? '').toString().toUpperCase();
+      _to[x['id'].toString()] = _sections.contains(sec) ? sec : 'A';
+    }
+  }
+
+  int _adding(String sec) => _to.values.where((v) => v == sec).length;
+
+  void _allTo(String sec) => setState(() {
+        for (final k in _to.keys) {
+          _to[k] = sec;
+        }
+      });
+
+  /// split evenly into the streams with the fewest students
+  void _balance() {
+    final now = {for (final s in _streams) s['section'].toString(): (s['students'] ?? 0) as int};
+    setState(() {
+      for (final k in _to.keys) {
+        final least = now.entries.reduce((a, b) => a.value <= b.value ? a : b).key;
+        _to[k] = least;
+        now[least] = now[least]! + 1;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = MediaQuery.of(context).size.height;
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: h * 0.9),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(16, 14, 16, MediaQuery.of(context).viewInsets.bottom + 12),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Center(
+                child: Container(
+                    width: 40, height: 4, decoration: BoxDecoration(color: _border, borderRadius: BorderRadius.circular(4)))),
+            const SizedBox(height: 12),
+            Text('Promote to ${widget.language} ${_stageLabel(widget.nextStage)}',
+                style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w800, color: _text)),
+            Text('Pick the stream for each student. Numbers = students already in that stream.',
+                style: GoogleFonts.poppins(fontSize: 11.5, color: _secondary)),
+            const SizedBox(height: 12),
+            // how full each stream is (now + adding)
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final s in _streams)
+                InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => _allTo(s['section'].toString()),
+                  child: Container(
+                    width: 118,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: _bg,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: _adding(s['section'].toString()) > 0 ? _green : _border),
+                    ),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(s['name'].toString(), style: GoogleFonts.poppins(fontWeight: FontWeight.w800, color: _text)),
+                      Text(
+                        '${s['students']}${_adding(s['section'].toString()) > 0 ? ' + ${_adding(s['section'].toString())}' : ''} students',
+                        style: GoogleFonts.poppins(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: _adding(s['section'].toString()) > 0 ? _green : _secondary),
+                      ),
+                      Text(
+                        List.from(s['trainers'] ?? []).isEmpty ? 'No trainer yet' : List.from(s['trainers']).join(', '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.poppins(fontSize: 10, color: _secondary),
+                      ),
+                      Text('Tap = all here', style: GoogleFonts.poppins(fontSize: 9.5, color: _blue)),
+                    ]),
+                  ),
+                ),
+            ]),
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _balance,
+                icon: const Icon(Icons.balance_rounded, size: 18),
+                label: Text('Split evenly (fill the emptiest streams first)',
+                    style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600)),
+              ),
+            ),
+            const Divider(color: _border),
+            Flexible(
+              child: ListView(shrinkWrap: true, children: [
+                for (final x in widget.needs)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(children: [
+                      Expanded(
+                        child: Text(x['studentName'].toString(),
+                            style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600, color: _text)),
+                      ),
+                      for (final sec in _sections)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 4),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () => setState(() => _to[x['id'].toString()] = sec),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: _to[x['id'].toString()] == sec ? _green : Colors.white,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: _to[x['id'].toString()] == sec ? _green : _border),
+                              ),
+                              child: Text(_stream(sec),
+                                  style: GoogleFonts.poppins(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: _to[x['id'].toString()] == sec ? Colors.white : _text)),
+                            ),
+                          ),
+                        ),
+                    ]),
+                  ),
+                if (widget.rows.length > widget.needs.length)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      '${widget.rows.length - widget.needs.length} other student(s) (offline / Hindi / Stage 7) need no stream.',
+                      style: GoogleFonts.poppins(fontSize: 11, color: _secondary),
+                    ),
+                  ),
+              ]),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: _green,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                onPressed: () => Navigator.pop<Map<String, String?>>(context, Map<String, String?>.from(_to)),
+                icon: const Icon(Icons.arrow_upward_rounded),
+                label: Text('Promote ${widget.rows.length}', style: GoogleFonts.poppins(fontWeight: FontWeight.w800)),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+// =========================================================================
+// 📞 NEED TO TALK — call, write notes, then decide
+// =========================================================================
+class _TalkSheet extends StatefulWidget {
+  final Map<String, dynamic> row;
+  final bool pending;
+  const _TalkSheet({required this.row, required this.pending});
+
+  @override
+  State<_TalkSheet> createState() => _TalkSheetState();
+}
+
+class _TalkSheetState extends State<_TalkSheet> {
+  late List<Map<String, dynamic>> _notes;
+  final _note = TextEditingController();
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _notes = List<Map<String, dynamic>>.from((widget.row['talkNotes'] ?? []).map((n) => Map<String, dynamic>.from(n)));
+  }
+
+  Future<void> _save() async {
+    final t = _note.text.trim();
+    if (t.isEmpty) return;
+    setState(() => _saving = true);
+    final r = await _api('POST', '/admin/promotion-requests/note', body: {'id': widget.row['id'], 'text': t});
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      if (r.ok) {
+        _notes = List<Map<String, dynamic>>.from((r.data['talkNotes'] ?? []).map((n) => Map<String, dynamic>.from(n)));
+        _note.clear();
+      }
+    });
+    if (!r.ok) _snack('Not saved', r.message, _red);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final x = widget.row;
+    final st = Map<String, dynamic>.from(x['student'] ?? {});
+    final phone = (st['phone'] ?? '').toString();
+    final att = Map<String, dynamic>.from(x['attendance'] ?? {});
+    final months = (st['monthsPending'] ?? 0) as num;
+    final h = MediaQuery.of(context).size.height;
+    Widget decideBtn(String key, String label, Color c) => Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                  foregroundColor: c, side: BorderSide(color: c), padding: const EdgeInsets.symmetric(vertical: 10)),
+              onPressed: () => Navigator.pop(context, key),
+              child: FittedBox(child: Text(label, style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 12))),
+            ),
+          ),
+        );
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: h * 0.9),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(16, 14, 16, MediaQuery.of(context).viewInsets.bottom + 12),
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('📞 Need to talk — ${x['studentName']}',
+                  style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w800, color: _text)),
+              const SizedBox(height: 4),
+              Text(
+                '${x['language']} ${_stageLabel(x['stage'])} • trainer ${x['trainerName']}'
+                '${_stream(st['section']).isNotEmpty ? ' • ${_stream(st['section'])}' : ''} • ${x['batchTime'] ?? ''}',
+                style: GoogleFonts.poppins(fontSize: 11.5, color: _secondary),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Stages done: ${(st['stagesDone'] as List?)?.map((s) => _stageLabel(s.toString())).join(', ') ?? '—'}\n'
+                'Attendance in this stage: ${att['percent'] ?? 0}% (${att['came'] ?? 0}/${att['total'] ?? 0})\n'
+                'Fees: ${st['feeStatus'] == 'paid' ? 'paid' : '$months month(s) pending'}',
+                style: GoogleFonts.poppins(fontSize: 12.5, color: _text),
+              ),
+              if ((x['note'] ?? '').toString().isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text('Trainer says: ${x['note']}',
+                    style: GoogleFonts.poppins(fontSize: 12.5, color: _amber, fontWeight: FontWeight.w600)),
+              ],
+              if (phone.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Row(children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(backgroundColor: _green, foregroundColor: Colors.white),
+                      onPressed: () => _dial(phone),
+                      icon: const Icon(Icons.call_rounded),
+                      label: const Text('Call'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _dial(phone, whatsapp: true),
+                      icon: const Icon(Icons.chat_rounded, color: _green),
+                      label: const Text('WhatsApp'),
+                    ),
+                  ),
+                ]),
+              ],
+              const SizedBox(height: 12),
+              Text('Call notes', style: GoogleFonts.poppins(fontWeight: FontWeight.w700, color: _text)),
+              for (final n in _notes)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text('• ${n['text']}  — ${n['byName'] ?? ''}',
+                      style: GoogleFonts.poppins(fontSize: 12, color: _text)),
+                ),
+              const SizedBox(height: 6),
+              Row(children: [
+                Expanded(
+                  child: TextField(
+                    controller: _note,
+                    decoration: InputDecoration(
+                      hintText: 'e.g. Talked to mother — will continue next month',
+                      isDense: true,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                IconButton(
+                  onPressed: _saving ? null : _save,
+                  icon: const Icon(Icons.send_rounded, color: _navy),
+                ),
+              ]),
+              if (widget.pending) ...[
+                const SizedBox(height: 14),
+                Text('After the call, decide:', style: GoogleFonts.poppins(fontWeight: FontWeight.w700, color: _text)),
+                const SizedBox(height: 6),
+                Row(children: [
+                  decideBtn('promote', 'Promote', _green),
+                  decideBtn('stay', 'Stay back', _blue),
+                  decideBtn('dropout', 'Dropout', _red),
+                ]),
+                const SizedBox(height: 4),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () => Navigator.pop(context, 'close'),
+                    child: Text('Talked — no change, close it', style: GoogleFonts.poppins(fontSize: 12, color: _secondary)),
+                  ),
+                ),
+              ],
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}

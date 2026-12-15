@@ -2519,6 +2519,10 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
           _dropoutRow(),
           const SizedBox(height: 10),
 
+          // ---- 🎓 course completed (English / Hindi) ----
+          for (final lang in const ['English', 'Hindi'])
+            if (_courseRow(lang) != null) ...[_courseRow(lang)!, const SizedBox(height: 10)],
+
           // ---- 🗣 club access ----
           _clubRow(),
           const SizedBox(height: 12),
@@ -2616,6 +2620,95 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
               if (changed) _loadClubAccess();
             },
     );
+  }
+
+  // 🎓 COURSE COMPLETED — English / Hindi
+  // finished → "completed on …" (all stages' material, no class)
+  // still in the course → "Course finished?" → mark completed now
+  bool _completed(String lang) {
+    final at = _user[lang == 'Hindi' ? 'hindiCompletedAt' : 'englishCompletedAt'];
+    if (at != null && at.toString().isNotEmpty) return true;
+    final access = lang == 'Hindi' ? hindiAccess : englishAccess;
+    final done = lang == 'Hindi' ? hindiDone : englishDone;
+    return _user['isDropout'] != true && done['stage7'] == true && !_anyOn(access);
+  }
+
+  Widget? _courseRow(String lang) {
+    if (_user['isDropout'] == true) return null;
+    final access = lang == 'Hindi' ? hindiAccess : englishAccess;
+    if (_completed(lang)) {
+      final at = DateTime.tryParse(
+              (_user[lang == 'Hindi' ? 'hindiCompletedAt' : 'englishCompletedAt'] ?? '').toString())
+          ?.toLocal();
+      return _infoRow(
+        icon: Icons.school_rounded,
+        color: green,
+        title: '$lang course completed 🎓',
+        subtitle: at == null
+            ? 'All stages\' material open • no live class'
+            : 'On ${at.day}/${at.month}/${at.year} • all stages\' material open • no live class',
+      );
+    }
+    if (!_anyOn(access)) return null; // not in this course
+    return _infoRow(
+      icon: Icons.school_outlined,
+      color: green,
+      title: '$lang course finished?',
+      subtitle: 'Mark completed: every stage\'s material stays open, classes stop.',
+      action: 'Completed',
+      onTap: () => _markCompleted(lang),
+    );
+  }
+
+  Future<void> _markCompleted(String lang) async {
+    if (_dirty) {
+      _snack('Save first', 'Save your other changes first.', amberText, icon: Icons.save_rounded);
+      return;
+    }
+    final ok = await Get.dialog<bool>(AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      title: Text('$lang course completed?',
+          style: GoogleFonts.poppins(fontWeight: FontWeight.w700, color: textColor)),
+      content: Text(
+        '${_user['name'] ?? 'The student'} will see the study material of all 7 $lang stages. '
+        'Live classes, attendance and tests for $lang stop.',
+        style: GoogleFonts.poppins(fontSize: 13, color: textColor),
+      ),
+      actions: [
+        TextButton(onPressed: () => Get.back(result: false), child: const Text('Cancel')),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(backgroundColor: green, foregroundColor: Colors.white),
+          onPressed: () => Get.back(result: true),
+          child: const Text('Yes, completed'),
+        ),
+      ],
+    ));
+    if (ok != true) return;
+    try {
+      final r = await http
+          .post(Uri.parse('${ApiEndpoints.baseUrl}/admin/course-complete'),
+              headers: ApiHeaders.json(), body: jsonEncode({'userId': _userId, 'language': lang}))
+          .timeout(const Duration(seconds: 25));
+      final d = jsonDecode(r.body);
+      final msg = (d is Map ? d['message'] : '')?.toString() ?? '';
+      if (r.statusCode != 200) {
+        _snack('Not saved', msg, red, icon: Icons.error_outline_rounded);
+        return;
+      }
+      final all = {for (var i = 1; i <= 7; i++) 'stage$i': true};
+      final off = {for (var i = 1; i <= 7; i++) 'stage$i': false};
+      setState(() {
+        _user = {
+          ..._user,
+          if (lang == 'Hindi') ...{'hindiAccess': off, 'hindiDone': all, 'hindiCompletedAt': d['completedAt']},
+          if (lang != 'Hindi') ...{'englishAccess': off, 'englishDone': all, 'englishCompletedAt': d['completedAt']},
+        };
+        _readFrom(_user);
+      });
+      _snack('Course completed 🎓', msg, green, icon: Icons.school_rounded);
+    } catch (_) {
+      _snack('Not saved', 'No internet / server not reachable', red, icon: Icons.error_outline_rounded);
+    }
   }
 
   Widget _dropoutRow() {

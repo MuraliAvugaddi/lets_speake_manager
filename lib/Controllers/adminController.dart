@@ -15,7 +15,7 @@ class AdminController extends GetxController {
   var searchQuery = ''.obs;
 
   int currentPage = 1;
-  int totalPages = 1;
+  int totalPages = 1;  
   final int limit = 50;
 
   final box = GetStorage();
@@ -72,7 +72,10 @@ class AdminController extends GetxController {
   /// 30 students change timing within a few seconds → one refresh, not 30
   void _refreshSoon() {
     _liveDebounce?.cancel();
-    _liveDebounce = Timer(const Duration(seconds: 2), () => fetchAllUsers(isRefresh: true, silent: true));
+    _liveDebounce = Timer(
+      const Duration(seconds: 2),
+      () => fetchAllUsers(isRefresh: true, silent: true),
+    );
   }
 
   @override
@@ -180,7 +183,8 @@ class AdminController extends GetxController {
         String msg = "Could not save course access (${response.statusCode}).";
         try {
           final body = jsonDecode(response.body);
-          if (body is Map && body['message'] != null) msg = body['message'].toString();
+          if (body is Map && body['message'] != null)
+            msg = body['message'].toString();
         } catch (_) {}
         throw AccessSaveException(msg);
       }

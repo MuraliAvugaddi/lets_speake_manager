@@ -29,6 +29,7 @@ class AdminBadges {
   static const int feeVerification = 7;
   static const int trainerTests = 14;
   static const int requests = 21;
+  static const int promotions = 24; // 📝 trainer promotions waiting
 
   static final RxMap<int, int> counts = <int, int>{}.obs;
 
@@ -62,6 +63,7 @@ class AdminBadges {
         'chat_update', // 💬 trainer sent a chat to the manager
         'feedback_new',
         'feedback_deleted',
+        'promotion_request', // 📝 trainer sent / admin decided promotions
       ],
       load,
       debounce: const Duration(
@@ -103,6 +105,7 @@ class AdminBadges {
         feeVerification: n('feeVerification'),
         trainerTests: n('trainerTests'),
         requests: n('requests'),
+        promotions: n('promotions'),
       });
     } catch (_) {
       // offline → keep the old numbers
