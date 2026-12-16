@@ -48,6 +48,7 @@ import 'package:lets_speake_manager/screens/AdminCourseCompletedScreen.dart'; //
 import 'package:lets_speake_manager/screens/AdminLiveClassesScreen.dart';
 import 'package:lets_speake_manager/Api/admin_live.dart';
 import 'package:lets_speake_manager/Api/admin_badges.dart';
+import 'package:lets_speake_manager/Api/admin_role.dart'; // 🗂 owner / accounts / quality dashboards
 import 'package:lets_speake_manager/screens/register_account_screen.dart';
 
 class Adime_home_screen extends StatefulWidget {
@@ -80,8 +81,14 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
   void initState() {
     super.initState();
     AdminBadges.start(); // 🔴 red counts in the menu
-    StageChat.start(); // 💬 chat list refresh
-    AdminLive.on(const ['chat_update'], StageChat.changed, debounce: const Duration(milliseconds: 500));
+    // 🗂 accountant / quality check: open their own first screen (never a screen of another dashboard)
+    if (!AdminRole.canOpen(AdminShellNavigation.selectedIndex.value)) {
+      AdminShellNavigation.selectedIndex.value = AdminRole.homePage;
+    }
+    if (AdminRole.isOwnerOrManager) {
+      StageChat.start(); // 💬 chat list refresh (owner / manager only)
+      AdminLive.on(const ['chat_update'], StageChat.changed, debounce: const Duration(milliseconds: 500));
+    }
   }
 
   // ============================================================
@@ -177,7 +184,7 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
     _AdminModule(
       index: 22,
       title: 'Staff Accounts',
-      subtitle: 'Create trainer & manager logins',
+      subtitle: 'Trainer, manager, accounts & quality logins',
       icon: Icons.manage_accounts_rounded,
       color: Color(0xFF0E7490),
     ),
@@ -325,6 +332,9 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
   // ============================================================
 
   Widget _pageAt(int index) {
+    // 🗂 a screen of another dashboard (e.g. a student opened from a list) → friendly stop
+    if (!AdminRole.canOpen(index)) return _notForThisDashboard();
+
     // ------------------------------------------------------------
     // INDEX 8 = STUDENT / USER CONTROL
     // ------------------------------------------------------------
@@ -356,6 +366,27 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
 
     return _pages[index]!;
   }
+
+  Widget _notForThisDashboard() => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(30),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.lock_outline_rounded, size: 46, color: secondaryText),
+            const SizedBox(height: 10),
+            Text('Not part of the ${AdminRole.dashboardTitle} dashboard',
+                style: GoogleFonts.poppins(fontWeight: FontWeight.w700, color: text)),
+            const SizedBox(height: 4),
+            Text('Ask the owner or a manager for this.',
+                style: GoogleFonts.poppins(fontSize: 12, color: secondaryText)),
+            const SizedBox(height: 14),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: navy, foregroundColor: Colors.white),
+              onPressed: () => AdminShellNavigation.selectedIndex.value = AdminRole.homePage,
+              child: const Text('Back to my dashboard'),
+            ),
+          ]),
+        ),
+      );
 
   // ============================================================
   // LOGOUT
@@ -667,6 +698,38 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
   // DESKTOP SIDEBAR
   // ============================================================
 
+  // 🗂 only the screens of THIS dashboard (owner / manager = all)
+  List<_AdminModule> _visible(List<_AdminModule> list) =>
+      list.where((m) => AdminRole.canOpen(m.index)).toList();
+
+  String get _menuTitle => AdminRole.isOwnerOrManager ? 'MANAGEMENT' : '${AdminRole.dashboardTitle.toUpperCase()} DASHBOARD';
+
+  /// "💰 Accounts dashboard" card at the top of the menu (office accounts)
+  Widget _dashboardCard() {
+    if (AdminRole.isOwnerOrManager) return const SizedBox.shrink();
+    final c = AdminRole.isAccountant ? const Color(0xFF16A66A) : const Color(0xFFD6336C);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: c.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: c.withOpacity(0.25)),
+      ),
+      child: Row(children: [
+        Icon(AdminRole.isAccountant ? Icons.account_balance_wallet_rounded : Icons.verified_rounded, color: c, size: 22),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${AdminRole.dashboardTitle} dashboard',
+                style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w800, color: text)),
+            Text(AdminRole.dashboardSubtitle, style: GoogleFonts.poppins(fontSize: 10.5, color: secondaryText)),
+          ]),
+        ),
+      ]),
+    );
+  }
+
   Widget _sidebar() {
     return Container(
       width: 252,
@@ -679,6 +742,7 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
         child: Column(
           children: [
             const SizedBox(height: 12),
+            _dashboardCard(),
 
             // ----------------------------------------------------
             // MANAGEMENT TITLE
@@ -688,7 +752,7 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  'MANAGEMENT',
+                  _menuTitle,
                   style: GoogleFonts.poppins(
                     color: secondaryText,
                     fontSize: 9.5,
@@ -706,9 +770,9 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
               child: ListView(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 children: [
-                  for (final m in modules) _navItem(m),
-                  _groupTitle('ENGAGE'),
-                  for (final m in engageModules) _navItem(m),
+                  for (final m in _visible(modules)) _navItem(m),
+                  if (_visible(engageModules).isNotEmpty) _groupTitle(AdminRole.isOwnerOrManager ? 'ENGAGE' : 'CONTENT'),
+                  for (final m in _visible(engageModules)) _navItem(m),
                 ],
               ),
             ),
@@ -763,6 +827,7 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
             ),
 
             const Divider(height: 1, color: border),
+            _dashboardCard(),
 
             // ----------------------------------------------------
             // NAVIGATION
@@ -774,7 +839,7 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
                     child: Text(
-                      'MANAGEMENT',
+                      _menuTitle,
                       style: GoogleFonts.poppins(
                         color: secondaryText,
                         fontSize: 9.5,
@@ -784,9 +849,9 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
                     ),
                   ),
 
-                  for (final m in modules) _navItem(m),
-                  _groupTitle('ENGAGE'),
-                  for (final m in engageModules) _navItem(m),
+                  for (final m in _visible(modules)) _navItem(m),
+                  if (_visible(engageModules).isNotEmpty) _groupTitle(AdminRole.isOwnerOrManager ? 'ENGAGE' : 'CONTENT'),
+                  for (final m in _visible(engageModules)) _navItem(m),
                 ],
               ),
             ),

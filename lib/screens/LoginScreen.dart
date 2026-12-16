@@ -124,8 +124,9 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
     final user = data['user'] is Map ? Map<String, dynamic>.from(data['user']) : <String, dynamic>{};
     final userRole = (user['role'] ?? '').toString().toLowerCase();
 
-    // 👔 admin AND manager accounts open this app (managers are made in "Staff Accounts")
-    if (userRole == 'admin' || userRole == 'manager') {
+    // 👔 admin / manager + 🗂 accountant / quality accounts open this app
+    //    (all made in "Staff Accounts" — each one sees only its own dashboard)
+    if (userRole == 'admin' || userRole == 'manager' || userRole == 'accountant' || userRole == 'quality') {
       await box.write('token', data['token']);
       await box.write('user', user);
 
@@ -133,7 +134,12 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
 
       Get.snackbar(
         'Welcome back',
-        userRole == 'manager' ? 'Manager login successful.' : 'Administrator login successful.',
+        {
+              'manager': 'Manager login successful.',
+              'accountant': 'Accounts dashboard — fees & verification.',
+              'quality': 'Quality Check dashboard — reels, material & messages.',
+            }[userRole] ??
+            'Administrator login successful.',
         backgroundColor: logoTeal,
         colorText: Colors.white,
         margin: const EdgeInsets.all(16),
@@ -142,7 +148,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
     } else {
       Get.snackbar(
         'Access Denied',
-        'This app is for admins and managers. Trainers: please use the Trainer app.',
+        'This app is for the owner, managers, accounts and quality check. Trainers: please use the Trainer app.',
         backgroundColor: Colors.red.shade600,
         colorText: Colors.white,
         margin: const EdgeInsets.all(16),

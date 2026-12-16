@@ -131,7 +131,8 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
       return;
     }
 
-    final bool isManager = selectedRole == "manager";
+    // manager + 🗂 office accounts (accountant / quality) have no teaching assignment
+    final bool isManager = selectedRole != "teacher";
     // Existing business rule: Hindi is online-only and has no section.
     final bool isClub = !isManager && selectedTrainerType == "club";
     final String finalMode = (!isManager && (selectedLanguage == "Hindi" || isClub))
@@ -204,7 +205,11 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
               ? (isClub
                   ? "Club trainer account registered for $selectedLanguage ${selectedStage.replaceAll('stage', 'Stage ')} club."
                   : "Trainer account registered successfully.")
-              : "Manager account registered successfully.",
+              : {
+                    "accountant": "Accountant account created — it opens the Accounts dashboard (fees only).",
+                    "quality": "Quality Check account created — it opens reels, study material and messages.",
+                  }[selectedRole] ??
+                  "Manager account registered successfully.",
         );
 
         nameController.clear();
@@ -528,6 +533,31 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
               ),
             ],
           ),
+          const SizedBox(height: 8),
+          // 🗂 office dashboards
+          Row(
+            children: [
+              Expanded(
+                child: _choice(
+                  title: "Accountant",
+                  subtitle: "Fees only",
+                  icon: Icons.account_balance_wallet_rounded,
+                  selected: selectedRole == "accountant",
+                  onTap: () => setState(() => selectedRole = "accountant"),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _choice(
+                  title: "Quality check",
+                  subtitle: "Reels • material",
+                  icon: Icons.verified_rounded,
+                  selected: selectedRole == "quality",
+                  onTap: () => setState(() => selectedRole = "quality"),
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 14),
           _textField(
             nameController,
@@ -563,7 +593,17 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          if (selectedRole == "manager") ...[
+          if (selectedRole == "accountant" || selectedRole == "quality") ...[
+            _sectionDivider("Dashboard"),
+            const SizedBox(height: 11),
+            _info(
+              selectedRole == "accountant" ? Icons.account_balance_wallet_rounded : Icons.verified_rounded,
+              selectedRole == "accountant"
+                  ? "Logs in to this admin app and sees ONLY: Fee Verification and Fees (status, reminders, monthly report). Can't open students, classes or settings."
+                  : "Logs in to this admin app and sees ONLY: Posters & Reels, Study Material and Stage Messages (notifications to students). Can't open fees, students or classes.",
+              teal,
+            ),
+          ] else if (selectedRole == "manager") ...[
             _sectionDivider("Manager for"),
             const SizedBox(height: 11),
             _dropdown(
@@ -763,6 +803,10 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
         grouped.putIfAbsent("MANAGERS", () => []).add(staff);
         continue;
       }
+      if (role == "accountant" || role == "quality") {
+        grouped.putIfAbsent("ACCOUNTS & QUALITY CHECK", () => []).add(staff);
+        continue;
+      }
 
       final language = (staff['language'] ?? 'English')
           .toString()
@@ -786,6 +830,8 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
       ..sort((a, b) {
         if (a == "MANAGERS") return -1;
         if (b == "MANAGERS") return 1;
+        if (a == "ACCOUNTS & QUALITY CHECK") return -1;
+        if (b == "ACCOUNTS & QUALITY CHECK") return 1;
         return a.compareTo(b);
       });
 
@@ -795,7 +841,7 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
           _groupSection(
             title: keys[i],
             staff: grouped[keys[i]]!,
-            isManagerGroup: keys[i] == "MANAGERS",
+            isManagerGroup: keys[i] == "MANAGERS" || keys[i] == "ACCOUNTS & QUALITY CHECK",
           ),
           if (i != keys.length - 1) const SizedBox(height: 10),
         ],
@@ -890,7 +936,8 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
   //    and for trainers: language, online/offline, stage, section
   Future<void> _openEditStaff(dynamic staff) async {
     final String id = (staff['_id'] ?? staff['id'] ?? '').toString();
-    final bool isManager = (staff['role'] ?? '').toString().toLowerCase() == 'manager';
+    final String editRole = (staff['role'] ?? '').toString().toLowerCase();
+    final bool isManager = editRole != 'teacher'; // manager / accountant / quality: no teaching fields
     final nameC = TextEditingController(text: (staff['name'] ?? '').toString());
     final phoneC = TextEditingController(
       text: (staff['phone'] ?? '').toString().replaceAll(RegExp(r'\D'), '').replaceFirst(RegExp(r'^(91|0)(?=\d{10}$)'), ''),
@@ -1023,7 +1070,9 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
                         ),
                       ),
                       const SizedBox(height: 14),
-                      Text(isManager ? 'Edit manager' : 'Edit trainer',
+                      Text(
+                          {'manager': 'Edit manager', 'accountant': 'Edit accountant', 'quality': 'Edit quality check'}[editRole] ??
+                              'Edit trainer',
                           style: GoogleFonts.poppins(fontSize: 17, fontWeight: FontWeight.w800, color: textColor)),
                       Text('Phone number is the login username',
                           style: GoogleFonts.poppins(fontSize: 11, color: secondaryText)),
@@ -1143,7 +1192,7 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
     final String stage = (staff['teacherStage'] ?? 'stage1').toString();
     final String section = (staff['teacherSection'] ?? 'None').toString();
 
-    final bool isManager = role.toLowerCase() == "manager";
+    final bool isManager = role.toLowerCase() != "teacher"; // manager / accountant / quality
     final Color roleColor = isManager ? teal : blue;
 
     return Padding(
@@ -1186,7 +1235,7 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
                         ),
                       ),
                     ),
-                    _badge(isManager ? "MANAGER" : "TRAINER", roleColor),
+                    _badge({'manager': 'MANAGER', 'accountant': 'ACCOUNTANT', 'quality': 'QUALITY CHECK'}[role.toLowerCase()] ?? 'TRAINER', roleColor),
                   ],
                 ),
                 const SizedBox(height: 3),

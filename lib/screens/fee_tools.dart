@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 
 import 'package:lets_speake_manager/Api/ApiendPoints.dart';
 import 'package:lets_speake_manager/Api/api_headers.dart';
+import 'package:lets_speake_manager/Api/admin_role.dart';
 import 'package:lets_speake_manager/screens/chat/stage_chat.dart';
 
 // =====================================================================
@@ -361,6 +362,12 @@ void showFeeProofs({
 Future<void> openStudentChat(dynamic student, {String draft = ''}) async {
   final id = _idOf(student);
   if (id.isEmpty) return;
+  // 💰 Accounts dashboard: student chats belong to the managers → call / WhatsApp instead
+  if (AdminRole.isAccountant) {
+    Get.snackbar('Chat is for managers', 'Use Call or WhatsApp, or the "Message" button to send a fee message.',
+        backgroundColor: _navy, colorText: Colors.white, snackPosition: SnackPosition.BOTTOM, margin: const EdgeInsets.all(12));
+    return;
+  }
   Get.dialog(
     const Center(child: CircularProgressIndicator(color: _navy)),
     barrierDismissible: false,
