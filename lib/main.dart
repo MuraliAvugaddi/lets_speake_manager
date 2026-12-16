@@ -13,7 +13,8 @@ bool _loggedIn() {
   final user = box.read('user');
   if (token is! String || token.isEmpty || user is! Map) return false;
   final role = (user['role'] ?? '').toString().toLowerCase();
-  return role == 'admin' || role == 'manager';
+  // 👔 owner / manager · 💰 accountant · ✅ quality check — each sees its own dashboard
+  return role == 'admin' || role == 'manager' || role == 'accountant' || role == 'quality';
 }
 
 void main() async {
