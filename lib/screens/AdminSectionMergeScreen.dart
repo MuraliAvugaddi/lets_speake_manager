@@ -10,6 +10,8 @@ import 'package:socket_io_client/socket_io_client.dart' as IO;
 import 'package:lets_speake_manager/Api/ApiendPoints.dart';
 import 'package:lets_speake_manager/Api/api_headers.dart';
 import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
+import 'package:lets_speake_manager/screens/EnglishStageMergePanel.dart'; // 🔀 English stage merge
+import 'package:lets_speake_manager/screens/AdminHindiStageMergeScreen.dart'; // 🔀 Hindi stage merge (same screen now)
 import 'package:lets_speake_manager/Api/stream_names.dart'; // 🧩 A → Stream E1
 
 /// 🔀 Temporary section merge — ENGLISH ONLINE classes only
@@ -50,6 +52,8 @@ class _AdminSectionMergeScreenState extends State<AdminSectionMergeScreen> {
   // STATE
   // ============================================================
   bool isLoading = false;
+  // 🔀 what to merge: streams (E1–E5 inside a stage) or stages (Stage 2 → Stage 1)
+  String _what = 'streams';
   bool isSubmitting = false;
   final Set<String> _cancelling = <String>{}; // merge ids being removed
   List<Map<String, dynamic>> activeMerges = [];
@@ -380,7 +384,12 @@ class _AdminSectionMergeScreenState extends State<AdminSectionMergeScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _buildPageHeader(),
+                      const SizedBox(height: 14),
+                      _buildWhatSwitch(),
                       const SizedBox(height: 18),
+                      if (_what == 'hindi')
+                        const AdminHindiStageMergeScreen(bodyOnly: true)
+                      else if (_what == 'stages') const EnglishStageMergePanel() else ...[
                       if (isDesktop)
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -399,6 +408,7 @@ class _AdminSectionMergeScreenState extends State<AdminSectionMergeScreen> {
                       _buildActiveMergeHeader(),
                       const SizedBox(height: 12),
                       _buildActiveMerges(),
+                      ],
                     ],
                   ),
                 ),
@@ -460,7 +470,7 @@ class _AdminSectionMergeScreenState extends State<AdminSectionMergeScreen> {
                         const SizedBox(width: 5),
                         Flexible(
                           child: Text(
-                            _live ? 'Live • English online classes' : 'English online classes',
+                            _live ? 'Live • English & Hindi classes' : 'English & Hindi classes',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.poppins(
@@ -490,15 +500,89 @@ class _AdminSectionMergeScreenState extends State<AdminSectionMergeScreen> {
   }
 
   Widget _buildPageHeader() {
+    final stages = _what == 'stages';
+    if (_what == 'hindi') {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Temporary Stage Merging (Hindi)',
+            style: GoogleFonts.poppins(fontSize: 23, fontWeight: FontWeight.w700, color: textPrimary)),
+        const SizedBox(height: 4),
+        Text('A Hindi trainer is absent? Send their stage to another stage\'s class — even all 7 into one class.',
+            style: GoogleFonts.poppins(fontSize: 12.5, color: textSecondary)),
+      ]);
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Temporary Stream Merging',
+        Text(stages ? 'Temporary Stage Merging (English)' : 'Temporary Stream Merging',
             style: GoogleFonts.poppins(fontSize: 23, fontWeight: FontWeight.w700, color: textPrimary)),
         const SizedBox(height: 4),
-        Text('A trainer is absent? Send their stream to another stream\'s class until they are back.',
+        Text(
+            stages
+                ? 'A stage trainer is absent? Send that stage to another stage\'s class — online (same stream) or offline (classroom).'
+                : 'A trainer is absent? Send their stream to another stream\'s class until they are back.',
             style: GoogleFonts.poppins(fontSize: 12.5, color: textSecondary)),
       ],
+    );
+  }
+
+  /// [ English streams | English stages | Hindi stages ]  — one switch for every merge
+  Widget _buildWhatSwitch() {
+    Widget seg(String key, String label, IconData icon, {String? tag}) {
+      final on = _what == key;
+      final hindi = key == 'hindi';
+      final onColor = hindi ? const Color(0xFF7A5AF8) : primaryBlue;
+      return Expanded(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => setState(() => _what = key),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
+            decoration: BoxDecoration(
+              color: on ? onColor : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(icon, size: 17, color: on ? Colors.white : textPrimary),
+              const SizedBox(width: 7),
+              Flexible(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.poppins(
+                          fontSize: 12.5, fontWeight: FontWeight.w700, color: on ? Colors.white : textPrimary)),
+                  if (tag != null)
+                    Text(tag,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.poppins(
+                            fontSize: 9.5, fontWeight: FontWeight.w600, color: on ? Colors.white70 : textSecondary)),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+      );
+    }
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 760),
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: borderColor),
+        ),
+        child: Row(children: [
+          seg('streams', 'Streams', Icons.merge_type_rounded, tag: 'English • E1–E5'),
+          const SizedBox(width: 4),
+          seg('stages', 'Stages', Icons.layers_rounded, tag: 'English • online / offline'),
+          const SizedBox(width: 4),
+          seg('hindi', 'Stages', Icons.call_merge_rounded, tag: 'Hindi • all 7'),
+        ]),
+      ),
     );
   }
 

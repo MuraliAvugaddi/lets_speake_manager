@@ -840,6 +840,24 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
     });
   }
 
+  /// 📚 Stage → study material only (no live class, no attendance).
+  /// Same as a finished stage: the app opens its PDFs / audio, the class stays closed.
+  void _materialOnly(bool isEnglish, String key) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      (isEnglish ? englishAccess : hindiAccess)[key] = false;
+      (isEnglish ? englishBatch : hindiBatch)[key] = '';
+      (isEnglish ? englishDone : hindiDone)[key] = true;
+      if (!_anyOn(englishAccess)) selectedSection = '';
+    });
+  }
+
+  /// 🔒 Take the study material of a finished stage away again.
+  void _lockMaterial(bool isEnglish, String key) {
+    HapticFeedback.selectionClick();
+    setState(() => (isEnglish ? englishDone : hindiDone)[key] = false);
+  }
+
   void _turnAllOff(bool isEnglish) {
     HapticFeedback.selectionClick();
     setState(() {
@@ -1155,6 +1173,8 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
     final accessMap = isEnglish ? englishAccess : hindiAccess;
     final batchMap = isEnglish ? englishBatch : hindiBatch;
     final wasEnabled = accessMap[key] == true;
+    final isDoneNow =
+        !wasEnabled && (isEnglish ? englishDone : hindiDone)[key] == true;
     final needsSection = _needsSection(isEnglish);
     final taken = _takenTimings(isEnglish: isEnglish, key: key);
     final title = '${isEnglish ? 'English' : 'Hindi'} Stage ${_stageNo(key)}';
@@ -1673,6 +1693,48 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
                   ),
                   child: Row(
                     children: [
+                      // 📚 study material only — no live class / attendance
+                      if (!isDoneNow)
+                        TextButton.icon(
+                          onPressed: () {
+                            Get.back();
+                            _materialOnly(isEnglish, key);
+                          },
+                          icon: const Icon(
+                            Icons.menu_book_rounded,
+                            size: 15,
+                            color: green,
+                          ),
+                          label: Text(
+                            'Material only',
+                            style: GoogleFonts.poppins(
+                              color: green,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      // 🔒 finished stage → lock the material again
+                      if (isDoneNow)
+                        TextButton.icon(
+                          onPressed: () {
+                            Get.back();
+                            _lockMaterial(isEnglish, key);
+                          },
+                          icon: const Icon(
+                            Icons.lock_rounded,
+                            size: 15,
+                            color: red,
+                          ),
+                          label: Text(
+                            'Lock material',
+                            style: GoogleFonts.poppins(
+                              color: red,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
                       if (wasEnabled)
                         TextButton.icon(
                           onPressed: () {

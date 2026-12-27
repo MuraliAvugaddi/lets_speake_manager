@@ -234,7 +234,9 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
         final d = jsonDecode(r.body);
         setState(() {
           pastHistory = d['students'] ?? [];
-          pastSummary = d['summary'] is Map ? Map<String, dynamic>.from(d['summary']) : {};
+          pastSummary = d['summary'] is Map
+              ? Map<String, dynamic>.from(d['summary'])
+              : {};
           pastLoading = false;
         });
       } else {
@@ -249,7 +251,8 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
   }
 
   Widget _historyMonthBar(bool isMobile) {
-    if (historyMonths.length <= 1 && historyMonth.isEmpty) return const SizedBox.shrink();
+    if (historyMonths.length <= 1 && historyMonth.isEmpty)
+      return const SizedBox.shrink();
     final s = pastSummary;
     int n(String k) => int.tryParse('${s[k] ?? 0}') ?? 0;
     return Padding(
@@ -261,23 +264,34 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                const Icon(Icons.calendar_month_rounded, size: 17, color: primary),
+                const Icon(
+                  Icons.calendar_month_rounded,
+                  size: 17,
+                  color: primary,
+                ),
                 const SizedBox(width: 6),
                 for (final m in historyMonths)
                   Padding(
                     padding: const EdgeInsets.only(right: 6),
                     child: ChoiceChip(
                       label: Text(
-                        m['current'] == true ? '${m['label']} (this month)' : '${m['label']}',
+                        m['current'] == true
+                            ? '${m['label']} (this month)'
+                            : '${m['label']}',
                         style: GoogleFonts.poppins(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: (m['current'] == true ? historyMonth.isEmpty : historyMonth == '${m['monthYear']}')
+                          color:
+                              (m['current'] == true
+                                  ? historyMonth.isEmpty
+                                  : historyMonth == '${m['monthYear']}')
                               ? Colors.white
                               : textPrimary,
                         ),
                       ),
-                      selected: m['current'] == true ? historyMonth.isEmpty : historyMonth == '${m['monthYear']}',
+                      selected: m['current'] == true
+                          ? historyMonth.isEmpty
+                          : historyMonth == '${m['monthYear']}',
                       showCheckmark: false,
                       selectedColor: primary,
                       backgroundColor: Colors.white,
@@ -293,7 +307,11 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
               padding: const EdgeInsets.only(top: 6, left: 2),
               child: Text(
                 '✅ ${n('paid')} paid  •  💰 ${n('partial')} half  •  ⏳ ${n('pending')} not checked  •  ❌ ${n('notPaid') + n('rejected')} not paid  •  ${feeRupees(s['amount'])} received  (saved month — read only)',
-                style: GoogleFonts.poppins(color: textSecondary, fontSize: 11, fontWeight: FontWeight.w600),
+                style: GoogleFonts.poppins(
+                  color: textSecondary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
         ],
@@ -319,7 +337,10 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
         body: jsonEncode({
           'userId': userId,
           'status': status,
-          if (amounts != null) 'amounts': amounts else if (amount != null) 'amount': amount,
+          if (amounts != null)
+            'amounts': amounts
+          else if (amount != null)
+            'amount': amount,
           if (totalFee != null) 'totalFee': totalFee,
           if (reason.isNotEmpty) 'reason': reason, // ✉️ shown to the student
         }),
@@ -747,9 +768,8 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
       height: isMobile ? 38 : 40,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: surface,
-        borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: border),
+        color: const Color(0xFFF4F7FB),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: TabBar(
         controller: _tabController,
@@ -757,23 +777,298 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
         indicatorSize: TabBarIndicatorSize.tab,
         indicator: BoxDecoration(
           color: primary,
-          borderRadius: BorderRadius.circular(13),
+          borderRadius: BorderRadius.circular(10),
         ),
         labelColor: Colors.white,
         unselectedLabelColor: textSecondary,
         labelStyle: GoogleFonts.poppins(
-          fontWeight: FontWeight.w600,
-          fontSize: isMobile ? 9.5 : 11,
+          fontWeight: FontWeight.w700,
+          fontSize: isMobile ? 10.5 : 12,
         ),
         unselectedLabelStyle: GoogleFonts.poppins(
-          fontWeight: FontWeight.w500,
-          fontSize: isMobile ? 9.5 : 11,
+          fontWeight: FontWeight.w600,
+          fontSize: isMobile ? 10.5 : 12,
         ),
         tabs: [
           Tab(height: 32, text: 'Pending (${pendingStudents.length})'),
           Tab(height: 32, text: 'Half Paid (${halfPaidStudents.length})'),
           Tab(height: 32, text: 'History (${historyStudents.length})'),
           const Tab(height: 32, text: 'By stream'),
+        ],
+      ),
+    );
+  }
+
+  // ───────── 🧭 compact top card ─────────
+  Widget _segBox(List<Widget> children) => Container(
+    padding: const EdgeInsets.all(3),
+    decoration: BoxDecoration(
+      color: const Color(0xFFF4F7FB),
+      borderRadius: BorderRadius.circular(11),
+      border: Border.all(color: border),
+    ),
+    child: Row(mainAxisSize: MainAxisSize.min, children: children),
+  );
+
+  Widget _seg(
+    String label,
+    bool on,
+    Color color,
+    VoidCallback onTap, {
+    int? count,
+    IconData? icon,
+  }) => InkWell(
+    borderRadius: BorderRadius.circular(8),
+    onTap: onTap,
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 150),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: on ? color : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 14, color: on ? Colors.white : textSecondary),
+            const SizedBox(width: 5),
+          ],
+          Text(
+            label,
+            style: GoogleFonts.poppins(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: on ? Colors.white : textSecondary,
+            ),
+          ),
+          if (count != null) ...[
+            const SizedBox(width: 5),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 0),
+              decoration: BoxDecoration(
+                color: on ? Colors.white.withOpacity(.22) : border,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                '$count',
+                style: GoogleFonts.poppins(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  color: on ? Colors.white : textSecondary,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
+
+  Widget _buildTopCard(BuildContext context, bool isMobile) {
+    final tab = _tabController.index;
+    final showFilters = tab != 3;
+    final list = tab == 0
+        ? pendingStudents
+        : (tab == 1 ? halfPaidStudents : historyStudents);
+    final en = list.where((s) => _isCourse(s, 'English')).length;
+    final hi = list.where((s) => _isCourse(s, 'Hindi')).length;
+
+    final course = _segBox([
+      _seg(
+        'All',
+        selectedLanguage == 'all',
+        const Color(0xFF0F5A87),
+        () => setState(() => selectedLanguage = 'all'),
+        count: list.length,
+      ),
+      _seg(
+        '🇬🇧 English',
+        selectedLanguage == 'English',
+        primary,
+        () => setState(() => selectedLanguage = 'English'),
+        count: en,
+      ),
+      _seg(
+        '🇮🇳 Hindi',
+        selectedLanguage == 'Hindi',
+        const Color(0xFFEA580C),
+        () => setState(() => selectedLanguage = 'Hindi'),
+        count: hi,
+      ),
+    ]);
+    final mode = _segBox([
+      _seg(
+        'All',
+        selectedFilter == 'all',
+        primary,
+        () => setState(() => selectedFilter = 'all'),
+      ),
+      _seg(
+        'Online',
+        selectedFilter == 'online',
+        primary,
+        () => setState(() => selectedFilter = 'online'),
+        icon: Icons.wifi_rounded,
+      ),
+      _seg(
+        'Offline',
+        selectedFilter == 'offline',
+        primary,
+        () => setState(() => selectedFilter = 'offline'),
+        icon: Icons.person_outline_rounded,
+      ),
+    ]);
+    final search = SizedBox(
+      height: 38,
+      child: TextField(
+        controller: searchController,
+        onChanged: (value) => setState(() => searchQuery = value),
+        style: GoogleFonts.poppins(color: textPrimary, fontSize: 12),
+        decoration: InputDecoration(
+          isDense: true,
+          hintText: 'Search name or phone',
+          hintStyle: GoogleFonts.poppins(color: textSecondary, fontSize: 12),
+          prefixIcon: const Icon(
+            Icons.search_rounded,
+            color: textSecondary,
+            size: 19,
+          ),
+          suffixIcon: searchQuery.isEmpty
+              ? null
+              : IconButton(
+                  onPressed: () {
+                    searchController.clear();
+                    setState(() => searchQuery = '');
+                  },
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    color: textSecondary,
+                    size: 17,
+                  ),
+                ),
+          filled: true,
+          fillColor: const Color(0xFFF7F9FC),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 9,
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(11),
+            borderSide: const BorderSide(color: border),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(11),
+            borderSide: const BorderSide(color: primary, width: 1.3),
+          ),
+        ),
+      ),
+    );
+    final date = tab != 2
+        ? null
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              InkWell(
+                borderRadius: BorderRadius.circular(11),
+                onTap: () => _selectDate(context),
+                child: Container(
+                  height: 38,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    color: selectedDateFilter != null
+                        ? primary.withOpacity(.08)
+                        : surface,
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(
+                      color: selectedDateFilter != null ? primary : border,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.calendar_month_rounded,
+                        size: 16,
+                        color: primary,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        selectedDateFilter == null
+                            ? 'Any date'
+                            : DateFormat('dd MMM').format(selectedDateFilter!),
+                        style: GoogleFonts.poppins(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (selectedDateFilter != null)
+                IconButton(
+                  tooltip: 'Clear date',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => setState(() => selectedDateFilter = null),
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    size: 17,
+                    color: Color(0xFFE45757),
+                  ),
+                ),
+            ],
+          );
+
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildTabs(isMobile),
+          if (showFilters) ...[
+            const SizedBox(height: 8),
+            LayoutBuilder(
+              builder: (context, c) {
+                if (c.maxWidth >= 900) {
+                  return Row(
+                    children: [
+                      course,
+                      const SizedBox(width: 8),
+                      Expanded(child: search),
+                      const SizedBox(width: 8),
+                      mode,
+                      if (date != null) ...[const SizedBox(width: 8), date],
+                    ],
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    search,
+                    const SizedBox(height: 8),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          course,
+                          const SizedBox(width: 8),
+                          mode,
+                          if (date != null) ...[const SizedBox(width: 8), date],
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
         ],
       ),
     );
@@ -1059,9 +1354,9 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
               : ((shots.length <= 1) ? '$left0' : ''),
         ),
     ];
-    final proofs = feeProofsOf(student)
-        .where((p) => p['state'] != 'approved')
-        .toList();
+    final proofs = feeProofsOf(
+      student,
+    ).where((p) => p['state'] != 'approved').toList();
 
     int amountAt(int i) => int.tryParse(amountCtrls[i].text.trim()) ?? 0;
     int amountSum() {
@@ -1082,21 +1377,24 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
           final valid = amount > 0 && total > 0;
           final isPart = valid && paidNow < total;
 
-          InputDecoration deco(String label, {String? helper}) => InputDecoration(
-            labelText: label,
-            helperText: helper,
-            prefixText: '₹ ',
-            isDense: true,
-            labelStyle: GoogleFonts.poppins(
-              fontSize: 12.5,
-              color: textSecondary,
-            ),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 12,
-            ),
-          );
+          InputDecoration deco(String label, {String? helper}) =>
+              InputDecoration(
+                labelText: label,
+                helperText: helper,
+                prefixText: '₹ ',
+                isDense: true,
+                labelStyle: GoogleFonts.poppins(
+                  fontSize: 12.5,
+                  color: textSecondary,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
+                ),
+              );
 
           Widget shotRow(int i) {
             final claim = shots.isEmpty ? 0 : feeMoney(shots[i]['amount']);
@@ -1111,7 +1409,9 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
                       onTap: () => showFeeProofs(
                         name: name,
                         proofs: proofs,
-                        start: i.clamp(0, proofs.isEmpty ? 0 : proofs.length - 1).toInt(),
+                        start: i
+                            .clamp(0, proofs.isEmpty ? 0 : proofs.length - 1)
+                            .toInt(),
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(8),
@@ -1123,7 +1423,10 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
                           errorBuilder: (_, __, ___) => const SizedBox(
                             width: 46,
                             height: 60,
-                            child: Icon(Icons.image_outlined, color: textSecondary),
+                            child: Icon(
+                              Icons.image_outlined,
+                              color: textSecondary,
+                            ),
                           ),
                         ),
                       ),
@@ -1136,7 +1439,9 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
                       autofocus: i == 0,
                       onChanged: (_) => setD(() {}),
                       decoration: deco(
-                        shots.length > 1 ? 'Screenshot ${i + 1} — amount' : 'Amount in this screenshot',
+                        shots.length > 1
+                            ? 'Screenshot ${i + 1} — amount'
+                            : 'Amount in this screenshot',
                         helper: claim > 0
                             ? 'Student says ₹$claim${amountAt(i) != claim ? '  •  you changed it' : ''}'
                             : (shots.length > 1 ? '₹0 = not a payment' : null),
@@ -1222,7 +1527,9 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
                             ? '💰 Half paid — ₹$left left. The student gets a notification with the amount left.'
                             : '✅ Fully paid (₹$paidNow of ₹$total).',
                         style: GoogleFonts.poppins(
-                          color: !valid ? warning : (isPart ? partial : success),
+                          color: !valid
+                              ? warning
+                              : (isPart ? partial : success),
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
                         ),
@@ -1270,13 +1577,16 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
     final userId = (student['_id'] ?? student['id'])?.toString();
     if (userId == null || userId.isEmpty) return;
     // 2+ screenshots from the new server → one amount each; else one amount (old server works too)
-    final hasList = student is Map && student['feePending'] is List && shots.length > 1;
+    final hasList =
+        student is Map && student['feePending'] is List && shots.length > 1;
     await verifyFee(
       userId,
       'verified',
       amount: amount,
       totalFee: total,
-      amounts: hasList ? [for (var i = 0; i < amountCtrls.length; i++) amountAt(i)] : null,
+      amounts: hasList
+          ? [for (var i = 0; i < amountCtrls.length; i++) amountAt(i)]
+          : null,
     );
   }
 
@@ -1354,10 +1664,16 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
       StatefulBuilder(
         builder: (context, setD) => AlertDialog(
           backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           title: Text(
             'Reject $name\'s screenshot?',
-            style: GoogleFonts.poppins(color: textPrimary, fontWeight: FontWeight.w700, fontSize: 15),
+            style: GoogleFonts.poppins(
+              color: textPrimary,
+              fontWeight: FontWeight.w700,
+              fontSize: 15,
+            ),
           ),
           content: SizedBox(
             width: 440,
@@ -1368,7 +1684,10 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
                 children: [
                   Text(
                     'Reason (the student sees it and is asked to upload again):',
-                    style: GoogleFonts.poppins(color: textSecondary, fontSize: 11.5),
+                    style: GoogleFonts.poppins(
+                      color: textSecondary,
+                      fontSize: 11.5,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Wrap(
@@ -1377,7 +1696,10 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
                     children: [
                       for (final r in reasons)
                         ChoiceChip(
-                          label: Text(r, style: GoogleFonts.poppins(fontSize: 10.5)),
+                          label: Text(
+                            r,
+                            style: GoogleFonts.poppins(fontSize: 10.5),
+                          ),
                           selected: ctrl.text == r,
                           onSelected: (_) => setD(() => ctrl.text = r),
                         ),
@@ -1393,7 +1715,9 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
                     style: GoogleFonts.poppins(fontSize: 12.5),
                     decoration: InputDecoration(
                       hintText: 'Or write your own reason',
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                       contentPadding: const EdgeInsets.all(10),
                     ),
                   ),
@@ -1404,7 +1728,13 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
           actions: [
             TextButton(
               onPressed: () => Get.back(result: false),
-              child: Text('Cancel', style: GoogleFonts.poppins(color: textSecondary, fontWeight: FontWeight.w600)),
+              child: Text(
+                'Cancel',
+                style: GoogleFonts.poppins(
+                  color: textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
             ElevatedButton(
               onPressed: () => Get.back(result: true),
@@ -1412,9 +1742,14 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
                 backgroundColor: danger,
                 foregroundColor: Colors.white,
                 elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
-              child: Text('Reject', style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
+              child: Text(
+                'Reject',
+                style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
+              ),
             ),
           ],
         ),
@@ -1428,8 +1763,9 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
 
   /// 🧩 "EN S6 • E2" / "HI S2" — which class the student is in now
   String _classText(dynamic s) {
-    List<int> nums(dynamic v) =>
-        v is List ? v.map((e) => int.tryParse('$e') ?? 0).where((n) => n > 0).toList() : <int>[];
+    List<int> nums(dynamic v) => v is List
+        ? v.map((e) => int.tryParse('$e') ?? 0).where((n) => n > 0).toList()
+        : <int>[];
     final en = nums(s['englishStages']);
     final hi = nums(s['hindiStages']);
     final parts = <String>[];
@@ -1446,10 +1782,9 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
 
   /// "SAYS ₹2,000 + ₹700" — the amounts the student typed when uploading
   String _claimText(dynamic s) {
-    final claims = feePendingOf(s)
-        .map((p) => feeMoney(p['amount']))
-        .where((a) => a > 0)
-        .toList();
+    final claims = feePendingOf(
+      s,
+    ).map((p) => feeMoney(p['amount'])).where((a) => a > 0).toList();
     if (claims.isEmpty) return '';
     return 'SAYS ${claims.map(feeRupees).join(' + ')}';
   }
@@ -1711,12 +2046,18 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
               },
               itemBuilder: (_) => [
                 if (student['pastMonth'] != true &&
-                    (status == 'verified' || status == 'partial' || _paid(student) > 0))
+                    (status == 'verified' ||
+                        status == 'partial' ||
+                        _paid(student) > 0))
                   const PopupMenuItem(
                     value: 'remove',
                     child: Row(
                       children: [
-                        Icon(Icons.delete_sweep_rounded, size: 18, color: danger),
+                        Icon(
+                          Icons.delete_sweep_rounded,
+                          size: 18,
+                          color: danger,
+                        ),
                         SizedBox(width: 8),
                         Text('Remove approved screenshot'),
                       ],
@@ -1726,7 +2067,11 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
                   value: 'months',
                   child: Row(
                     children: [
-                      Icon(Icons.calendar_month_rounded, size: 18, color: primary),
+                      Icon(
+                        Icons.calendar_month_rounded,
+                        size: 18,
+                        color: primary,
+                      ),
                       SizedBox(width: 8),
                       Text('Fee history (all months)'),
                     ],
@@ -1754,7 +2099,9 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
                 icon: const Icon(Icons.image_outlined, size: 14),
                 label: Text(
                   proofs.length > 1
-                      ? (isMobile ? 'Proofs (${proofs.length})' : 'View Proofs (${proofs.length})')
+                      ? (isMobile
+                            ? 'Proofs (${proofs.length})'
+                            : 'View Proofs (${proofs.length})')
                       : (isMobile ? 'Proof' : 'View Proof'),
                   style: GoogleFonts.poppins(
                     fontSize: 10.5,
@@ -2081,31 +2428,14 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
                         child: Column(
                           children: [
                             const SizedBox(height: 10),
-                            _buildStats(
-                              isMobile,
-                              onlineCount,
-                              offlineCount,
-                              currentList.length,
-                            ),
-                            SizedBox(height: isMobile ? 8 : 10),
-                            _buildTabs(isMobile),
-                            SizedBox(height: isMobile ? 7 : 9),
+                            // 🧭 ONE card: tabs on top, then course • search • online/offline • date
+                            //    (the 4 count boxes are gone — the counts are on the tabs + course chips)
                             AnimatedBuilder(
                               animation: _tabController,
                               builder: (context, child) =>
-                                  _tabController.index == 3
-                                  ? const SizedBox.shrink()
-                                  : _buildLanguageBar(isMobile),
+                                  _buildTopCard(context, isMobile),
                             ),
-                            SizedBox(height: isMobile ? 6 : 8),
-                            AnimatedBuilder(
-                              animation: _tabController,
-                              builder: (context, child) =>
-                                  _tabController.index == 3
-                                  ? const SizedBox.shrink()
-                                  : _buildFilterSection(context, isMobile),
-                            ),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 10),
                             Expanded(
                               child: TabBarView(
                                 controller: _tabController,
@@ -2124,12 +2454,25 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
                                     children: [
                                       _historyMonthBar(isMobile),
                                       Expanded(
-                                        child: historyMonth.isNotEmpty && pastLoading
-                                            ? const Center(child: CircularProgressIndicator(color: primary))
+                                        child:
+                                            historyMonth.isNotEmpty &&
+                                                pastLoading
+                                            ? const Center(
+                                                child:
+                                                    CircularProgressIndicator(
+                                                      color: primary,
+                                                    ),
+                                              )
                                             : _buildStudentList(
                                                 historyMonth.isEmpty
                                                     ? historyStudents
-                                                    : pastHistory.where((s) => '${(s as Map)['feePaymentStatus']}' != 'not_submitted').toList(),
+                                                    : pastHistory
+                                                          .where(
+                                                            (s) =>
+                                                                '${(s as Map)['feePaymentStatus']}' !=
+                                                                'not_submitted',
+                                                          )
+                                                          .toList(),
                                                 isHistory: true,
                                               ),
                                       ),

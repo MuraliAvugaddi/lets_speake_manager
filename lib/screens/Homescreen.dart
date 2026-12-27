@@ -45,10 +45,14 @@ import 'package:lets_speake_manager/screens/AdminDropoutsScreen.dart';
 import 'package:lets_speake_manager/screens/AdminPromoteScreen.dart';
 import 'package:lets_speake_manager/screens/AdminPromotionRequestsScreen.dart'; // 📝 trainer promotions
 import 'package:lets_speake_manager/screens/AdminCourseCompletedScreen.dart'; // 🎓 course completed
+import 'package:lets_speake_manager/screens/AdminTrainerStudentAttendanceScreen.dart'; // 📉 attendance by trainer
+import 'package:lets_speake_manager/screens/AdminMaterialAccessScreen.dart'; // 📚 open earlier stages' material
+import 'package:lets_speake_manager/screens/AdminMyAttendanceScreen.dart'; // 🗂️ office staff attendance
 import 'package:lets_speake_manager/screens/AdminLiveClassesScreen.dart';
 import 'package:lets_speake_manager/Api/admin_live.dart';
 import 'package:lets_speake_manager/Api/admin_badges.dart';
 import 'package:lets_speake_manager/Api/admin_role.dart'; // 🗂 owner / accounts / quality dashboards
+import 'package:lets_speake_manager/screens/AdminHomeDashboardScreen.dart'; // 🏠 page 29
 import 'package:lets_speake_manager/screens/register_account_screen.dart';
 
 class Adime_home_screen extends StatefulWidget {
@@ -77,6 +81,9 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
   static const Color success = Color(0xFF16A66A);
   static const Color error = Color(0xFFE45757);
 
+  static bool _openedDashboard =
+      false; // only the first time after the app opens
+
   @override
   void initState() {
     super.initState();
@@ -85,9 +92,20 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
     if (!AdminRole.canOpen(AdminShellNavigation.selectedIndex.value)) {
       AdminShellNavigation.selectedIndex.value = AdminRole.homePage;
     }
+    // 🏠 owner / manager: open on the Dashboard after login
+    if (AdminRole.isOwnerOrManager &&
+        !_openedDashboard &&
+        AdminShellNavigation.selectedIndex.value == 0) {
+      _openedDashboard = true;
+      AdminShellNavigation.selectedIndex.value = AdminRole.homePage;
+    }
     if (AdminRole.isOwnerOrManager) {
       StageChat.start(); // 💬 chat list refresh (owner / manager only)
-      AdminLive.on(const ['chat_update'], StageChat.changed, debounce: const Duration(milliseconds: 500));
+      AdminLive.on(
+        const ['chat_update'],
+        StageChat.changed,
+        debounce: const Duration(milliseconds: 500),
+      );
     }
   }
 
@@ -96,20 +114,22 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
   // ============================================================
 
   static const List<_AdminModule> modules = [
+    // 📋 menu order (owner asked): Dashboard → attendance → live → merge → chats → messages … promotions → completed → dropouts last
+    // 🏠 DASHBOARD — first screen for owner / manager
+    _AdminModule(
+      index: 29,
+      title: 'Dashboard',
+      subtitle: 'Today at a glance',
+      icon: Icons.space_dashboard_rounded,
+      color: navy,
+    ),
+
     _AdminModule(
       index: 0,
       title: 'Students',
       subtitle: 'Access, accounts & analytics',
       icon: Icons.people_alt_rounded,
       color: navy,
-    ),
-
-    _AdminModule(
-      index: 1,
-      title: 'Tests',
-      subtitle: 'Questions, publishing & results',
-      icon: Icons.assignment_rounded,
-      color: blue,
     ),
 
     _AdminModule(
@@ -123,70 +143,36 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
     _AdminModule(
       index: 3,
       title: 'Trainer Attendance',
-      subtitle: 'Teacher attendance monitor',
+      subtitle: 'Check-in + students by trainer',
       icon: Icons.co_present_rounded,
       color: teal,
     ),
 
-    // 🗣 speaking clubs (5 English + 5 Hindi)
+    // 🗂️ office staff mark their own attendance (no location)
     _AdminModule(
-      index: 23,
-      title: 'Speaking Clubs',
-      subtitle: 'Members, live status & attendance',
-      icon: Icons.forum_rounded,
-      color: success,
+      index: 28,
+      title: 'My Attendance',
+      subtitle: 'Office staff • mark present',
+      icon: Icons.fingerprint_rounded,
+      color: Color(0xFF16A66A),
     ),
 
+    // 👀 listen to any running class quietly (English section / Hindi / offline)
     _AdminModule(
-      index: 4,
-      title: 'Fees',
-      subtitle: 'Fee status & reminders',
-      icon: Icons.account_balance_wallet_rounded,
-      color: yellow,
-    ),
-
-    _AdminModule(
-      index: 5,
-      title: 'Feedback',
-      subtitle: 'Reviews & student feedback',
-      icon: Icons.rate_review_rounded,
-      color: blue,
+      index: 16,
+      title: 'Watch Live Classes',
+      subtitle: 'Listen to any class quietly',
+      icon: Icons.headphones_rounded,
+      color: Color(0xFF0E6BA8),
     ),
 
     // SECTION MERGE
     _AdminModule(
       index: 6,
       title: 'Stream Merge',
-      subtitle: 'Merge & manage streams',
+      subtitle: 'English streams, English & Hindi stages',
       icon: Icons.merge_type_rounded,
       color: teal,
-    ),
-
-    // 🔀 HINDI STAGE MERGE (Stage 2 → Stage 1 … all 7 at a time)
-    _AdminModule(
-      index: 18,
-      title: 'Hindi Stage Merge',
-      subtitle: 'Merge Hindi stages for a day',
-      icon: Icons.call_merge_rounded,
-      color: Color(0xFF7A5AF8),
-    ),
-
-    // 📚 STUDY MATERIAL (PDF per stage day → saved offline on phones)
-    _AdminModule(
-      index: 19,
-      title: 'Study Material',
-      subtitle: 'Upload / update stage PDFs',
-      icon: Icons.picture_as_pdf_rounded,
-      color: Color(0xFF0F5A87),
-    ),
-
-    // 👔 STAFF ACCOUNTS (create trainer / manager logins)
-    _AdminModule(
-      index: 22,
-      title: 'Staff Accounts',
-      subtitle: 'Trainer, manager, accounts & quality logins',
-      icon: Icons.manage_accounts_rounded,
-      color: Color(0xFF0E7490),
     ),
 
     // 💬 STUDENT CHATS (student ↔ trainer ↔ manager)
@@ -207,6 +193,33 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
       color: Color(0xFF0E9F8E),
     ),
 
+    _AdminModule(
+      index: 1,
+      title: 'Tests',
+      subtitle: 'Create, results & trainer tests',
+      icon: Icons.assignment_rounded,
+      color: blue,
+    ),
+
+    // 📉 "Attendance by Trainer" now lives INSIDE Trainer Attendance (tab "Students by trainer")
+
+    // 🗣 speaking clubs (5 English + 5 Hindi)
+    _AdminModule(
+      index: 23,
+      title: 'Speaking Clubs',
+      subtitle: 'Members, live status & attendance',
+      icon: Icons.forum_rounded,
+      color: success,
+    ),
+
+    _AdminModule(
+      index: 4,
+      title: 'Fees',
+      subtitle: 'Fee status & reminders',
+      icon: Icons.account_balance_wallet_rounded,
+      color: yellow,
+    ),
+
     // FEE VERIFICATION
     _AdminModule(
       index: 7,
@@ -216,14 +229,26 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
       color: success,
     ),
 
-    // ✍️ tests written by trainers → approve / release
     _AdminModule(
-      index: 14,
-      title: 'Trainer Tests',
-      subtitle: 'Approve & release trainer tests',
-      icon: Icons.rate_review_outlined,
-      color: Color(0xFF7A5AF8),
+      index: 5,
+      title: 'Feedback',
+      subtitle: 'Reviews & student feedback',
+      icon: Icons.rate_review_rounded,
+      color: blue,
     ),
+
+    // 🔀 Hindi Stage Merge is now a tab inside Stream Merge (page 18 kept for old links)
+
+    // 📚 STUDY MATERIAL (PDF per stage day → saved offline on phones)
+    _AdminModule(
+      index: 19,
+      title: 'Study Material',
+      subtitle: 'Upload PDFs + who can see them',
+      icon: Icons.picture_as_pdf_rounded,
+      color: Color(0xFF0F5A87),
+    ),
+
+    // ✍️ Trainer Tests is now a tab inside Tests (page 14 kept)
 
     // 🔁 online ↔ offline for 1 day / 2 days / 1 week
     _AdminModule(
@@ -232,6 +257,17 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
       subtitle: 'Online ↔ offline for some days',
       icon: Icons.swap_horiz_rounded,
       color: Color(0xFFE59E1B),
+    ),
+
+    // 📚 Material Access is now the "Who can see" tab inside Study Material (page 27 kept)
+
+    // 👔 STAFF ACCOUNTS (create trainer / manager logins)
+    _AdminModule(
+      index: 22,
+      title: 'Staff Accounts',
+      subtitle: 'Trainer, manager, accounts & quality logins',
+      icon: Icons.manage_accounts_rounded,
+      color: Color(0xFF0E7490),
     ),
 
     // 🎓 move a whole class to the next stage (old stage = material only)
@@ -268,15 +304,6 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
       subtitle: 'Who stopped, why, fees pending',
       icon: Icons.person_off_rounded,
       color: Color(0xFFE45757),
-    ),
-
-    // 👀 listen to any running class quietly (English section / Hindi / offline)
-    _AdminModule(
-      index: 16,
-      title: 'Watch Live Classes',
-      subtitle: 'Listen to any class quietly',
-      icon: Icons.headphones_rounded,
-      color: Color(0xFF0E6BA8),
     ),
   ];
 
@@ -321,7 +348,7 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
   // ============================================================
 
   static const int pageCount =
-      26; // 25 = Course Completed, 24 = Trainer Promotions, // 23 = Speaking Clubs, 22 = Staff Accounts, 21 = Student Requests, 20 = Stage Messages, 19 = Study Material, 12 = App Update, 13 = Converted Students, 14 = Trainer Tests, 15 = Dropouts, 16 = Watch Live Classes, 17 = Promote Students, 18 = Hindi Stage Merge
+      30; // 29 = Dashboard, 28 = My Attendance, 27 = Material Access, 26 = Attendance by Trainer, 25 = Course Completed, 24 = Trainer Promotions, // 23 = Speaking Clubs, 22 = Staff Accounts, 21 = Student Requests, 20 = Stage Messages, 19 = Study Material, 12 = App Update, 13 = Converted Students, 14 = Trainer Tests, 15 = Dropouts, 16 = Watch Live Classes, 17 = Promote Students, 18 = Hindi Stage Merge
 
   final List<Widget?> _pages = List<Widget?>.filled(pageCount, null);
 
@@ -368,25 +395,43 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
   }
 
   Widget _notForThisDashboard() => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(30),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.lock_outline_rounded, size: 46, color: secondaryText),
-            const SizedBox(height: 10),
-            Text('Not part of the ${AdminRole.dashboardTitle} dashboard',
-                style: GoogleFonts.poppins(fontWeight: FontWeight.w700, color: text)),
-            const SizedBox(height: 4),
-            Text('Ask the owner or a manager for this.',
-                style: GoogleFonts.poppins(fontSize: 12, color: secondaryText)),
-            const SizedBox(height: 14),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: navy, foregroundColor: Colors.white),
-              onPressed: () => AdminShellNavigation.selectedIndex.value = AdminRole.homePage,
-              child: const Text('Back to my dashboard'),
+    child: Padding(
+      padding: const EdgeInsets.all(30),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.lock_outline_rounded,
+            size: 46,
+            color: secondaryText,
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Not part of the ${AdminRole.dashboardTitle} dashboard',
+            style: GoogleFonts.poppins(
+              fontWeight: FontWeight.w700,
+              color: text,
             ),
-          ]),
-        ),
-      );
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Ask the owner or a manager for this.',
+            style: GoogleFonts.poppins(fontSize: 12, color: secondaryText),
+          ),
+          const SizedBox(height: 14),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: navy,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () =>
+                AdminShellNavigation.selectedIndex.value = AdminRole.homePage,
+            child: const Text('Back to my dashboard'),
+          ),
+        ],
+      ),
+    ),
+  );
 
   // ============================================================
   // LOGOUT
@@ -418,6 +463,10 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
     switch (index) {
       case 0:
         return const AdminDashboardScreen();
+
+      // 🏠 dashboard (owner / manager first screen)
+      case 29:
+        return const AdminHomeDashboardScreen();
 
       case 1:
         return const AdminTestManageScreen();
@@ -490,7 +539,10 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
 
       // 🙋 student → trainer → manager requests
       case 21:
-        return const StageChatListScreen(side: ChatSide.staff, embedded: true); // 💬 replaces the request list
+        return const StageChatListScreen(
+          side: ChatSide.staff,
+          embedded: true,
+        ); // 💬 replaces the request list
 
       // 👔 create trainer / manager accounts
       case 22:
@@ -505,6 +557,18 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
 
       case 25:
         return const AdminCourseCompletedScreen(embedded: true);
+
+      // 📉 attendance by trainer
+      case 26:
+        return const AdminTrainerStudentAttendanceScreen(embedded: true);
+
+      // 📚 open earlier stages' material
+      case 27:
+        return const AdminMaterialAccessScreen(embedded: true);
+
+      // 🗂️ office staff attendance
+      case 28:
+        return const AdminMyAttendanceScreen(embedded: true);
 
       default:
         return const SizedBox.shrink();
@@ -576,13 +640,18 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
                   if (AdminBadges.of(index) > 0)
                     Container(
                       constraints: const BoxConstraints(minWidth: 22),
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: selected ? Colors.white : error,
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
-                        AdminBadges.of(index) > 99 ? '99+' : '${AdminBadges.of(index)}',
+                        AdminBadges.of(index) > 99
+                            ? '99+'
+                            : '${AdminBadges.of(index)}',
                         textAlign: TextAlign.center,
                         style: GoogleFonts.poppins(
                           color: selected ? error : Colors.white,
@@ -702,12 +771,16 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
   List<_AdminModule> _visible(List<_AdminModule> list) =>
       list.where((m) => AdminRole.canOpen(m.index)).toList();
 
-  String get _menuTitle => AdminRole.isOwnerOrManager ? 'MANAGEMENT' : '${AdminRole.dashboardTitle.toUpperCase()} DASHBOARD';
+  String get _menuTitle => AdminRole.isOwnerOrManager
+      ? 'MANAGEMENT'
+      : '${AdminRole.dashboardTitle.toUpperCase()} DASHBOARD';
 
   /// "💰 Accounts dashboard" card at the top of the menu (office accounts)
   Widget _dashboardCard() {
     if (AdminRole.isOwnerOrManager) return const SizedBox.shrink();
-    final c = AdminRole.isAccountant ? const Color(0xFF16A66A) : const Color(0xFFD6336C);
+    final c = AdminRole.isAccountant
+        ? const Color(0xFF16A66A)
+        : const Color(0xFFD6336C);
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
       padding: const EdgeInsets.all(12),
@@ -716,17 +789,40 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: c.withOpacity(0.25)),
       ),
-      child: Row(children: [
-        Icon(AdminRole.isAccountant ? Icons.account_balance_wallet_rounded : Icons.verified_rounded, color: c, size: 22),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${AdminRole.dashboardTitle} dashboard',
-                style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w800, color: text)),
-            Text(AdminRole.dashboardSubtitle, style: GoogleFonts.poppins(fontSize: 10.5, color: secondaryText)),
-          ]),
-        ),
-      ]),
+      child: Row(
+        children: [
+          Icon(
+            AdminRole.isAccountant
+                ? Icons.account_balance_wallet_rounded
+                : Icons.verified_rounded,
+            color: c,
+            size: 22,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${AdminRole.dashboardTitle} dashboard',
+                  style: GoogleFonts.poppins(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: text,
+                  ),
+                ),
+                Text(
+                  AdminRole.dashboardSubtitle,
+                  style: GoogleFonts.poppins(
+                    fontSize: 10.5,
+                    color: secondaryText,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -771,7 +867,10 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 children: [
                   for (final m in _visible(modules)) _navItem(m),
-                  if (_visible(engageModules).isNotEmpty) _groupTitle(AdminRole.isOwnerOrManager ? 'ENGAGE' : 'CONTENT'),
+                  if (_visible(engageModules).isNotEmpty)
+                    _groupTitle(
+                      AdminRole.isOwnerOrManager ? 'ENGAGE' : 'CONTENT',
+                    ),
                   for (final m in _visible(engageModules)) _navItem(m),
                 ],
               ),
@@ -850,7 +949,10 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
                   ),
 
                   for (final m in _visible(modules)) _navItem(m),
-                  if (_visible(engageModules).isNotEmpty) _groupTitle(AdminRole.isOwnerOrManager ? 'ENGAGE' : 'CONTENT'),
+                  if (_visible(engageModules).isNotEmpty)
+                    _groupTitle(
+                      AdminRole.isOwnerOrManager ? 'ENGAGE' : 'CONTENT',
+                    ),
                   for (final m in _visible(engageModules)) _navItem(m),
                 ],
               ),

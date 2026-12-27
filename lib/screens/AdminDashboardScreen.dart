@@ -14,6 +14,7 @@ import 'package:lets_speake_manager/screens/AdminSpecialClassScreen.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:lets_speake_manager/Api/stream_names.dart'; // 🧩 A → Stream E1
 import 'package:lets_speake_manager/screens/fee_tools.dart'; // 💬 chat · 📅 fee history
+import 'package:lets_speake_manager/Api/batch_slots.dart'; // 🕒 per-stage class timing
 
 // =====================================================================
 // 🔎 Student filters (Flipkart / Amazon style)
@@ -417,7 +418,27 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       (user['feeStatus'] ?? 'unpaid').toString().toLowerCase() == 'paid'
       ? 'paid'
       : 'unpaid';
-  String _batchOf(dynamic user) => (user['batchTime'] ?? '').toString().trim();
+
+  /// 🕒 The student's REAL class timing(s): the per-stage timing
+  /// (englishBatch / hindiBatch → current stage) for the course on screen.
+  /// The old single "batchTime" field is only used when no stage timing is set
+  /// (before: a 3:30 PM student with an old "6:30 PM" batchTime showed under 6:30).
+  Set<String> _batchesOf(dynamic user) {
+    final out = <String>{};
+    final langs = _course == 'all' ? const ['english', 'hindi'] : [_course];
+    for (final l in langs) {
+      final access = user[l == 'hindi' ? 'hindiAccess' : 'englishAccess'];
+      final times = user[l == 'hindi' ? 'hindiBatch' : 'englishBatch'];
+      if (access is! Map || times is! Map) continue;
+      access.forEach((stage, on) {
+        if (on != true) return;
+        final label = BatchSlots.labelOf(times[stage]);
+        if (label.isNotEmpty) out.add(label);
+      });
+    }
+    if (out.isEmpty) out.add(BatchSlots.labelOf(user['batchTime']));
+    return out;
+  }
 
   /// Does [user] pass filter [f]? [skip] = ignore one group (used for the counts next to each option).
   bool _passes(
@@ -448,7 +469,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       return false;
     if (skip != 'batch' &&
         f.batches.isNotEmpty &&
-        !f.batches.contains(_batchOf(user)))
+        !_batchesOf(user).any(f.batches.contains))
       return false;
     return true;
   }
@@ -690,16 +711,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             child: Padding(
               padding: EdgeInsets.fromLTRB(
                 isWide ? 28 : (isTablet ? 20 : 14),
-                18,
+                12,
                 isWide ? 28 : (isTablet ? 20 : 14),
-                20,
+                12,
               ),
               child: Column(
                 children: [
-                  _buildSummaryBar(isWide: isWide),
-                  const SizedBox(height: 14),
-                  _buildSearchBar(),
-                  const SizedBox(height: 12),
+                  // 🧭 the 4 big count boxes + separate search bar are gone:
+                  //    counts live on the Online/Offline + Access chips, search sits in the filter card
                   Expanded(
                     child: TabBarView(
                       controller: mainChannelTabController,
@@ -831,7 +850,61 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     );
   }
 
-  Widget _buildSearchBar() {
+  Widget _buildSearchBar({bool compact = false}) {
+    if (compact) {
+      return SizedBox(
+        height: 40,
+        child: TextField(
+          controller: searchController,
+          onChanged: (value) =>
+              adminController.searchQuery.value = value.trim(),
+          style: GoogleFonts.poppins(color: textColor, fontSize: 12.5),
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: 'Search name or phone',
+            hintStyle: GoogleFonts.poppins(color: secondaryText, fontSize: 12),
+            prefixIcon: Icon(
+              Icons.search_rounded,
+              color: accentPurple,
+              size: 19,
+            ),
+            suffixIcon: Obx(
+              () => adminController.searchQuery.value.isNotEmpty
+                  ? IconButton(
+                      onPressed: () {
+                        searchController.clear();
+                        adminController.searchQuery.value = '';
+                      },
+                      icon: Icon(
+                        Icons.close_rounded,
+                        color: secondaryText,
+                        size: 17,
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+            filled: true,
+            fillColor: surfaceSubtle,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 10,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: borderColor),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: borderColor),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: accentBlue, width: 1.4),
+            ),
+          ),
+        ),
+      );
+    }
     return TextField(
       controller: searchController,
       onChanged: (value) => adminController.searchQuery.value = value.trim(),
@@ -896,7 +969,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           accentColor: accentColor,
           activeNotif: activeNotif,
         ),
-        const SizedBox(height: 10),
         _buildFilterToolbar(
           mode,
           accentColor,
@@ -958,73 +1030,65 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         required Color onFill,
         required VoidCallback onTap,
       }) {
-        return Expanded(
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(12),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                padding: const EdgeInsets.symmetric(
-                  vertical: 10,
-                  horizontal: 10,
-                ),
-                decoration: BoxDecoration(
-                  color: selected ? fill : Colors.transparent,
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: selected
-                      ? [
-                          BoxShadow(
-                            color: fill.withOpacity(.30),
-                            blurRadius: 10,
-                            offset: const Offset(0, 3),
-                          ),
-                        ]
-                      : null,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      icon,
-                      size: 16,
+        return Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(10),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 14),
+              decoration: BoxDecoration(
+                color: selected ? fill : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+                boxShadow: selected
+                    ? [
+                        BoxShadow(
+                          color: fill.withOpacity(.30),
+                          blurRadius: 10,
+                          offset: const Offset(0, 3),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    icon,
+                    size: 16,
+                    color: selected ? onFill : secondaryText,
+                  ),
+                  const SizedBox(width: 7),
+                  Text(
+                    title,
+                    maxLines: 1,
+                    style: GoogleFonts.poppins(
                       color: selected ? onFill : secondaryText,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
                     ),
-                    const SizedBox(width: 7),
-                    Flexible(
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.poppins(
-                          color: selected ? onFill : secondaryText,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+                  ),
+                  const SizedBox(width: 7),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 1,
                     ),
-                    const SizedBox(width: 7),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 1,
-                      ),
-                      decoration: BoxDecoration(
-                        color: selected ? onFill.withOpacity(.18) : borderColor,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        '$count',
-                        style: GoogleFonts.poppins(
-                          color: selected ? onFill : secondaryText,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w800,
-                        ),
+                    decoration: BoxDecoration(
+                      color: selected ? onFill.withOpacity(.18) : borderColor,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '$count',
+                      style: GoogleFonts.poppins(
+                        color: selected ? onFill : secondaryText,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -1049,7 +1113,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             borderRadius: BorderRadius.circular(20),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 160),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
               decoration: BoxDecoration(
                 color: selected ? color.withOpacity(.10) : cardColor,
                 borderRadius: BorderRadius.circular(20),
@@ -1107,25 +1171,28 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         );
       }
 
-      Widget group(String title, List<Widget> pills) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+      // tiny grey label in front of the chips (same line → no extra row)
+      Widget group(String title, List<Widget> pills) => Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Text(
-            title,
-            style: GoogleFonts.poppins(
-              color: secondaryText,
-              fontSize: 9.5,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.1,
+          Padding(
+            padding: const EdgeInsets.only(right: 2),
+            child: Text(
+              title,
+              style: GoogleFonts.poppins(
+                color: secondaryText,
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
-          const SizedBox(height: 6),
-          Wrap(spacing: 8, runSpacing: 8, children: pills),
+          ...pills,
         ],
       );
 
-      final courseGroup = group('COURSE', [
+      final courseGroup = group('Course', [
         pill(
           label: 'All',
           icon: Icons.groups_rounded,
@@ -1151,7 +1218,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           onTap: () => setState(() => _course = 'hindi'),
         ),
       ]);
-      final accessGroup = group('ACCESS', [
+      final accessGroup = group('Access', [
         pill(
           label: 'Ready to learn',
           icon: Icons.verified_outlined,
@@ -1171,88 +1238,110 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         ),
       ]);
 
+      final modeSwitch = Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: surfaceSubtle,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            modeTab(
+              title: 'Online',
+              icon: Icons.wifi_rounded,
+              count: onlineN,
+              selected: isOnline,
+              fill: accentBlue,
+              onFill: Colors.white,
+              onTap: () => mainChannelTabController.animateTo(0),
+            ),
+            const SizedBox(width: 3),
+            modeTab(
+              title: 'Offline',
+              icon: Icons.location_on_rounded,
+              count: offlineN,
+              selected: !isOnline,
+              fill: accentOrange,
+              onFill: _navyText, // dark text on yellow (white was hard to read)
+              onTap: () => mainChannelTabController.animateTo(1),
+            ),
+          ],
+        ),
+      );
+      final notice = _buildAnnouncementAction(
+        mode: mode,
+        activeNotif: activeNotif,
+        accentColor: isOnline ? accentBlue : _amberText,
+      );
+      final actions = _toolbarActions(
+        mode,
+        grantedOnly: selectedStatusFilter == 0,
+      );
+
       return Container(
-        padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
+        padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
         decoration: BoxDecoration(
           color: cardColor,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: borderColor),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: surfaceSubtle,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Row(
-                      children: [
-                        modeTab(
-                          title: 'Online',
-                          icon: Icons.wifi_rounded,
-                          count: onlineN,
-                          selected: isOnline,
-                          fill: accentBlue,
-                          onFill: Colors.white,
-                          onTap: () => mainChannelTabController.animateTo(0),
-                        ),
-                        const SizedBox(width: 4),
-                        modeTab(
-                          title: 'Offline',
-                          icon: Icons.location_on_rounded,
-                          count: offlineN,
-                          selected: !isOnline,
-                          fill: accentOrange,
-                          onFill:
-                              _navyText, // dark text on yellow (white was hard to read)
-                          onTap: () => mainChannelTabController.animateTo(1),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                _buildAnnouncementAction(
-                  mode: mode,
-                  activeNotif: activeNotif,
-                  accentColor: isOnline ? accentBlue : _amberText,
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            LayoutBuilder(
-              builder: (context, c) {
-                if (c.maxWidth >= 720) {
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+        child: LayoutBuilder(
+          builder: (context, c) {
+            final wide = c.maxWidth >= 860;
+            // Row 1: [Online | Offline]  [🔍 search ………]  [📣 Notice]
+            final row1 = wide
+                ? Row(
                     children: [
-                      courseGroup,
-                      Container(
-                        width: 1,
-                        height: 48,
-                        margin: const EdgeInsets.symmetric(horizontal: 16),
-                        color: borderColor,
-                      ),
-                      accessGroup,
+                      modeSwitch,
+                      const SizedBox(width: 10),
+                      Expanded(child: _buildSearchBar(compact: true)),
+                      const SizedBox(width: 10),
+                      notice,
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(children: [modeSwitch, const Spacer(), notice]),
+                      const SizedBox(height: 8),
+                      _buildSearchBar(compact: true),
                     ],
                   );
-                }
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    courseGroup,
-                    const SizedBox(height: 10),
-                    accessGroup,
-                  ],
-                );
-              },
-            ),
-          ],
+            // Row 2: Course chips | Access chips ……… [Filter] [Counts] 7 students
+            final chips = Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                courseGroup,
+                Container(width: 1, height: 24, color: borderColor),
+                accessGroup,
+              ],
+            );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                row1,
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 9),
+                  child: Divider(height: 1, color: borderColor),
+                ),
+                wide
+                    ? Row(
+                        children: [
+                          Expanded(child: chips),
+                          const SizedBox(width: 10),
+                          actions,
+                        ],
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [chips, const SizedBox(height: 8), actions],
+                      ),
+              ],
+            );
+          },
         ),
       );
     });
@@ -1973,7 +2062,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                         value: 'chat',
                         child: Row(
                           children: [
-                            Icon(Icons.forum_rounded, color: accentBlue, size: 18),
+                            Icon(
+                              Icons.forum_rounded,
+                              color: accentBlue,
+                              size: 18,
+                            ),
                             const SizedBox(width: 8),
                             const Text('Message in the app'),
                           ],
@@ -1983,7 +2076,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                         value: 'fees',
                         child: Row(
                           children: [
-                            Icon(Icons.calendar_month_rounded, color: accentBlue, size: 18),
+                            Icon(
+                              Icons.calendar_month_rounded,
+                              color: accentBlue,
+                              size: 18,
+                            ),
                             const SizedBox(width: 8),
                             const Text('Fee history (all months)'),
                           ],
@@ -2062,6 +2159,47 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   // ---------------------------------------------------------------------
   // 🔎 TOOLBAR: [ Filter (2) ]  [ Counts ]  +  applied filter pills
   // ---------------------------------------------------------------------
+  /// [Filter] [Counts]  7 students — sits at the end of the chips row in the filter card
+  Widget _toolbarActions(String mode, {required bool grantedOnly}) {
+    final f = _filters[mode]!;
+    final base = _baseList(mode, grantedOnly);
+    final shown = base
+        .where((u) => _passes(u, f, mode, grantedOnly: grantedOnly))
+        .length;
+    final active = _activeCount(mode, grantedOnly);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _toolbarButton(
+          icon: Icons.tune_rounded,
+          label: 'Filter',
+          badge: active,
+          color: accentPurple,
+          filled: active > 0,
+          onTap: () => _openFilterPanel(mode, grantedOnly: grantedOnly),
+        ),
+        const SizedBox(width: 8),
+        _toolbarButton(
+          icon: Icons.bar_chart_rounded,
+          label: 'Counts',
+          color: accentPurple,
+          onTap: () => _openBreakdownSheet(mode),
+        ),
+        const SizedBox(width: 10),
+        Text(
+          active > 0
+              ? '$shown of ${base.length} students'
+              : '${base.length} students',
+          style: GoogleFonts.poppins(
+            color: secondaryText,
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildFilterToolbar(
     String mode,
     Color accentColor, {
@@ -2118,41 +2256,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         );
       }
 
+      if (pills.isEmpty)
+        return const SizedBox.shrink(); // Filter / Counts buttons live in the filter card now
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              _toolbarButton(
-                icon: Icons.tune_rounded,
-                label: 'Filter',
-                badge: active,
-                color: accentPurple,
-                filled: active > 0,
-                onTap: () => _openFilterPanel(mode, grantedOnly: grantedOnly),
-              ),
-              const SizedBox(width: 8),
-              _toolbarButton(
-                icon: Icons.bar_chart_rounded,
-                label: 'Counts',
-                color: accentPurple,
-                onTap: () => _openBreakdownSheet(mode),
-              ),
-              const Spacer(),
-              Text(
-                active > 0
-                    ? '$shown of ${base.length} students'
-                    : '${base.length} students',
-                style: GoogleFonts.poppins(
-                  color: secondaryText,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
           if (pills.isNotEmpty) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             SizedBox(
               height: 32,
               child: ListView(
@@ -2307,7 +2417,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     ];
 
     // all class timings that exist on this tab
-    final batches = base.map(_batchOf).toSet().toList()
+    final batches = base.expand(_batchesOf).toSet().toList()
       ..sort((a, b) {
         if (a.isEmpty) return 1;
         if (b.isEmpty) return -1;
@@ -2435,7 +2545,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               for (final b in batches)
                 _optionTile(
                   b.isEmpty ? 'Not chosen' : b,
-                  countWith('batch', (u) => _batchOf(u) == b),
+                  countWith('batch', (u) => _batchesOf(u).contains(b)),
                   draft.batches.contains(b),
                   () => toggle(draft.batches, b),
                   accentPurple,
@@ -3039,7 +3149,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     ),
                   ]),
                 title('Stage × Stream', Icons.grid_on_rounded),
-                header(['Stage', for (final x in _sections) StreamNames.short(x)]), // E1 … E5
+                header([
+                  'Stage',
+                  for (final x in _sections) StreamNames.short(x),
+                ]), // E1 … E5
                 for (int st = 1; st <= 7; st++)
                   row([
                     cell('Stage $st', flex: 3, bold: true),

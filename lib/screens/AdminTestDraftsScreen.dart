@@ -62,7 +62,9 @@ const _tabs = [
 
 class AdminTestDraftsScreen extends StatefulWidget {
   final bool embedded;
-  const AdminTestDraftsScreen({super.key, this.embedded = false});
+  /// shown INSIDE Tests ("Trainer tests" tab) → no app bar of its own
+  final bool bodyOnly;
+  const AdminTestDraftsScreen({super.key, this.embedded = false, this.bodyOnly = false});
 
   @override
   State<AdminTestDraftsScreen> createState() => _AdminTestDraftsScreenState();
@@ -183,8 +185,115 @@ class _AdminTestDraftsScreenState extends State<AdminTestDraftsScreen>
     if (changed == true) _load();
   }
 
+  // 🔹 status pill: "Waiting 0"
+  Widget _statusPill((String, String, Color) t) {
+    final sel = _status == t.$1;
+    final n = _counts[t.$1] ?? 0;
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: () {
+        _status = t.$1;
+        _load();
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: sel ? t.$3 : Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: sel ? t.$3 : _border),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Text(t.$2,
+              style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: sel ? Colors.white : _text)),
+          const SizedBox(width: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+            decoration: BoxDecoration(
+              color: sel ? Colors.white.withValues(alpha: 0.25) : t.$3.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text('$n',
+                style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.w800, color: sel ? Colors.white : t.$3)),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _body() => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            margin: widget.bodyOnly ? const EdgeInsets.fromLTRB(0, 0, 0, 4) : EdgeInsets.zero,
+            padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: widget.bodyOnly ? BorderRadius.circular(16) : null,
+              border: widget.bodyOnly ? Border.all(color: _border) : null,
+            ),
+            child: Row(children: [
+              Expanded(
+                child: Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  if (widget.bodyOnly)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: Text('Trainer-written tests',
+                          style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600, color: _secondary)),
+                    ),
+                  for (final t in _tabs) _statusPill(t),
+                ]),
+              ),
+              if (widget.bodyOnly)
+                IconButton(
+                  tooltip: 'Refresh',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _load,
+                  icon: const Icon(Icons.refresh_rounded, color: _navy, size: 20),
+                ),
+            ]),
+          ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: _load,
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _drafts.isEmpty
+                  ? ListView(children: [
+                      Padding(
+                        padding: const EdgeInsets.all(50),
+                        child: Column(children: [
+                          Icon(_status == 'pending' ? Icons.inbox_rounded : Icons.folder_open_rounded,
+                              size: 42, color: _border),
+                          const SizedBox(height: 8),
+                          Text(
+                            _status == 'pending' ? 'No trainer tests waiting 🎉' : 'Nothing here.',
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.poppins(color: _secondary),
+                          ),
+                        ]),
+                      ),
+                    ])
+                  : LayoutBuilder(builder: (context, c) {
+                      final cols = c.maxWidth >= 1000 ? 3 : (c.maxWidth >= 650 ? 2 : 1);
+                      final w = (c.maxWidth - (widget.bodyOnly ? 0 : 32) - (cols - 1) * 10) / cols;
+                      return ListView(
+                        padding: widget.bodyOnly ? const EdgeInsets.fromLTRB(0, 10, 0, 30) : const EdgeInsets.fromLTRB(16, 14, 16, 30),
+                        children: [
+                          Wrap(spacing: 10, runSpacing: 10, children: [
+                            for (final d in _drafts) SizedBox(width: w, child: _card(d)),
+                          ]),
+                        ],
+                      );
+                    }),
+            ),
+          ),
+        ],
+      );
+
   @override
   Widget build(BuildContext context) {
+    if (widget.bodyOnly) return _body();
     return Scaffold(
       backgroundColor: _bg,
       appBar: AppBar(
@@ -215,109 +324,63 @@ class _AdminTestDraftsScreenState extends State<AdminTestDraftsScreen>
           IconButton(onPressed: _load, icon: const Icon(Icons.refresh_rounded)),
         ],
       ),
-      body: Column(
-        children: [
-          Container(
-            color: Colors.white,
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: _tabs.map((t) {
-                  final sel = _status == t.$1;
-                  final n = _counts[t.$1] ?? 0;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      selected: sel,
-                      showCheckmark: false,
-                      label: Text('${t.$2}  $n'),
-                      labelStyle: GoogleFonts.poppins(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: sel ? Colors.white : _text,
-                      ),
-                      selectedColor: t.$3,
-                      backgroundColor: _bg,
-                      side: BorderSide(
-                        color: sel ? Colors.transparent : _border,
-                      ),
-                      onSelected: (_) {
-                        _status = t.$1;
-                        _load();
-                      },
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
-          ),
-          Expanded(
-            child: RefreshIndicator(
-              onRefresh: _load,
-              child: _loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : _drafts.isEmpty
-                  ? ListView(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.all(50),
-                          child: Text(
-                            _status == 'pending'
-                                ? 'No trainer tests waiting. 🎉'
-                                : 'Nothing here.',
-                            textAlign: TextAlign.center,
-                            style: GoogleFonts.poppins(color: _secondary),
-                          ),
-                        ),
-                      ],
-                    )
-                  : ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 30),
-                      children: _drafts.map(_card).toList(),
-                    ),
-            ),
-          ),
-        ],
-      ),
+      body: _body(),
     );
   }
 
   Widget _card(Map<String, dynamic> d) {
     final title = (d['title'] ?? '').toString();
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
+    final hindi = '${d['language']}' == 'Hindi';
+    final c = hindi ? _purple : _navy;
+    final st = _tabs.firstWhere((t) => t.$1 == '${d['status'] ?? _status}', orElse: () => _tabs.first);
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _border),
-      ),
-      child: ListTile(
         onTap: () => _open(d),
-        contentPadding: const EdgeInsets.fromLTRB(14, 6, 10, 6),
-        title: Text(
-          title.isEmpty
-              ? '${d['language']} ${_stageLabel(d['stage'].toString())} test'
-              : title,
-          style: GoogleFonts.poppins(
-            fontWeight: FontWeight.w700,
-            fontSize: 14,
-            color: _text,
-          ),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: _border)),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(color: c.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(12)),
+              child: Icon(Icons.quiz_rounded, color: c, size: 20),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(
+                  title.isEmpty ? '${d['language']} ${_stageLabel(d['stage'].toString())} test' : title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 13.5, color: _text),
+                ),
+                const SizedBox(height: 4),
+                Wrap(spacing: 6, runSpacing: 4, children: [
+                  _tag('${d['language']} • ${_stageLabel(d['stage'].toString())}', c),
+                  _tag('${d['questionCount'] ?? 0} Qs • ${d['durationMinutes'] ?? 25} min', _secondary),
+                  _tag(st.$2, st.$3),
+                ]),
+                const SizedBox(height: 6),
+                Text('By ${d['createdByName'] ?? 'trainer'} • ${_date(d['updatedAt']?.toString())}',
+                    style: GoogleFonts.poppins(fontSize: 11, color: _secondary)),
+              ]),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: _secondary),
+          ]),
         ),
-        subtitle: Text(
-          '${d['language']} • ${_stageLabel(d['stage'].toString())} • ${d['questionCount'] ?? 0} questions • ${d['durationMinutes'] ?? 25} min\n'
-          'By ${d['createdByName'] ?? 'trainer'} • ${_date(d['updatedAt']?.toString())}',
-          style: GoogleFonts.poppins(
-            fontSize: 11.5,
-            color: _secondary,
-            height: 1.4,
-          ),
-        ),
-        trailing: const Icon(Icons.chevron_right_rounded, color: _secondary),
       ),
     );
   }
+
+  Widget _tag(String t, Color c) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        decoration: BoxDecoration(color: c.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(6)),
+        child: Text(t, style: GoogleFonts.poppins(fontSize: 10.5, fontWeight: FontWeight.w600, color: c)),
+      );
 }
 
 // =========================================================================

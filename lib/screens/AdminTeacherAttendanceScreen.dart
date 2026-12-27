@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:lets_speake_manager/Api/admin_badges.dart';
 import 'package:flutter/material.dart';
+import 'package:lets_speake_manager/screens/AdminTrainerStudentAttendanceScreen.dart'; // students by trainer
 import 'package:flutter/services.dart';
 import 'package:get/get_core/src/get_main.dart';
 import 'package:get/get_navigation/src/extension_navigation.dart';
@@ -27,6 +28,11 @@ class AdminTeacherAttendanceScreen extends StatefulWidget {
 class _AdminTeacherAttendanceScreenState
     extends State<AdminTeacherAttendanceScreen>
     with WidgetsBindingObserver {
+  // 🔀 one screen, two views: trainers' own check-in  |  their students' attendance
+  String _section = 'trainers';
+  bool _tableView = false; // 📋 Cards | Table
+  List<Map<String, dynamic>> _office = []; // 👔 owner / managers / office staff
+
   static const Color navy = Color(0xFF155A88);
   static const Color deepNavy = Color(0xFF0E466D);
   static const Color blue = Color(0xFF2C6F9F);
@@ -119,6 +125,9 @@ class _AdminTeacherAttendanceScreenState
     String queryLang = selectedLanguage == "All" ? "all" : selectedLanguage;
 
     try {
+      _fetchOffice(
+        dateStr,
+      ); // 👔 admins & managers for the table (runs side by side)
       // One call: every trainer with BOTH attendances (morning + afternoon) + holiday
       final response = await http.get(
         Uri.parse(
@@ -149,6 +158,8 @@ class _AdminTeacherAttendanceScreenState
                 "shiftsAttended": m['shiftsAttended'] ?? 0,
                 "stage": (m['stage'] ?? '').toString(),
                 "language": (m['language'] ?? '').toString(),
+                "section": (m['section'] ?? '').toString(),
+                "role": (m['role'] ?? 'teacher').toString(),
               };
             })
             .toList();
@@ -214,6 +225,403 @@ class _AdminTeacherAttendanceScreenState
       });
       fetchTeacherAttendance();
     }
+  }
+
+  /// [ Trainer check-in | Students by trainer ]
+  // ═════════ 🧭 Compact header: everything in one white card (2 short rows) ═════════
+  //  Row 1: [Trainer check-in | Students by trainer]   ……   [📅 date]  [▦ | ☰]
+  //  Row 2: [All · Online · Offline · English · Hindi]  ……  [● 7 All] [● 0 Present] [● 0 Late] [● 7 Absent]
+  Widget _sectionPill() {
+    Widget seg(String key, String label, IconData icon) {
+      final on = _section == key;
+      return InkWell(
+        borderRadius: BorderRadius.circular(9),
+        onTap: () => setState(() => _section = key),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          height: 34,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: on ? navy : Colors.transparent,
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16, color: on ? Colors.white : navy),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: GoogleFonts.poppins(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: on ? Colors.white : navy,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: softSurface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          seg('trainers', 'Trainer check-in', Icons.co_present_rounded),
+          seg('students', 'Students by trainer', Icons.insights_rounded),
+        ],
+      ),
+    );
+  }
+
+  Widget _miniDateButton() {
+    return InkWell(
+      onTap: () => _selectDate(context),
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        height: 38,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: navy10,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: navy.withOpacity(.18)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.calendar_month_rounded, color: navy, size: 16),
+            const SizedBox(width: 6),
+            Text(
+              DateFormat('EEE, d MMM yyyy').format(selectedDate),
+              style: GoogleFonts.poppins(
+                color: textColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const Icon(
+              Icons.keyboard_arrow_down_rounded,
+              color: secondaryText,
+              size: 18,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _miniViewToggle() {
+    Widget b(IconData icon, bool table, String tip) {
+      final on = _tableView == table;
+      return Tooltip(
+        message: tip,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => setState(() => _tableView = table),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            width: 36,
+            height: 32,
+            decoration: BoxDecoration(
+              color: on ? navy : Colors.transparent,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(icon, size: 18, color: on ? Colors.white : navy),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: softSurface,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: borderColor),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          b(Icons.grid_view_rounded, false, 'Cards'),
+          b(Icons.table_rows_rounded, true, 'Table'),
+        ],
+      ),
+    );
+  }
+
+  Widget _miniFilter(String label, IconData icon, bool on, VoidCallback onTap) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        height: 32,
+        padding: const EdgeInsets.symmetric(horizontal: 11),
+        decoration: BoxDecoration(
+          color: on ? navy : cardColor,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: on ? navy : borderColor),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: on ? Colors.white : navy),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: GoogleFonts.poppins(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: on ? Colors.white : textColor,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _miniStatus(String label, int value, Color color, String filter) {
+    final on = activeStatusFilter == filter;
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: () => setState(() => activeStatusFilter = filter),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        height: 32,
+        padding: const EdgeInsets.symmetric(horizontal: 11),
+        decoration: BoxDecoration(
+          color: on ? color.withOpacity(.12) : cardColor,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: on ? color : borderColor,
+            width: on ? 1.3 : 1,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              '$value',
+              style: GoogleFonts.poppins(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: textColor,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: GoogleFonts.poppins(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: secondaryText,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCompactHeader({
+    required bool isWeb,
+    required int totalCount,
+    required int presentCount,
+    required int lateCount,
+    required int absentCount,
+  }) {
+    final filters = Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        _miniFilter(
+          'All',
+          Icons.groups_rounded,
+          selectedMode == 'All' && selectedLanguage == 'All',
+          () => _applyTeacherFilter(mode: 'All', language: 'All'),
+        ),
+        _miniFilter(
+          'Online',
+          Icons.wifi_rounded,
+          selectedMode == 'Online',
+          () => _applyTeacherFilter(mode: 'Online', language: 'All'),
+        ),
+        _miniFilter(
+          'Offline',
+          Icons.location_on_rounded,
+          selectedMode == 'Offline',
+          () => _applyTeacherFilter(mode: 'Offline', language: 'All'),
+        ),
+        _miniFilter(
+          'English',
+          Icons.translate_rounded,
+          selectedLanguage == 'English',
+          () => _applyTeacherFilter(mode: 'All', language: 'English'),
+        ),
+        _miniFilter(
+          'Hindi',
+          Icons.language_rounded,
+          selectedLanguage == 'Hindi',
+          () => _applyTeacherFilter(mode: 'All', language: 'Hindi'),
+        ),
+      ],
+    );
+
+    final statuses = Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        _miniStatus('All', totalCount, navy, 'all'),
+        _miniStatus('Present', presentCount, success, 'present'),
+        _miniStatus('Late', lateCount, const Color(0xFFC78B00), 'late'),
+        _miniStatus('Absent', absentCount, error, 'absent'),
+      ],
+    );
+
+    return Container(
+      margin: EdgeInsets.fromLTRB(isWeb ? 24 : 12, 12, isWeb ? 24 : 12, 10),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: cardColor,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderColor),
+      ),
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final wide = c.maxWidth >= 900;
+          final line1 = Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: _sectionPill(),
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _miniDateButton(),
+                  const SizedBox(width: 8),
+                  _miniViewToggle(),
+                ],
+              ),
+            ],
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              wide
+                  ? Row(
+                      children: [
+                        _sectionPill(),
+                        const Spacer(),
+                        _miniDateButton(),
+                        const SizedBox(width: 8),
+                        _miniViewToggle(),
+                      ],
+                    )
+                  : line1,
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 9),
+                child: Divider(height: 1, color: borderColor),
+              ),
+              wide
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: filters),
+                        const SizedBox(width: 12),
+                        statuses,
+                      ],
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [filters, const SizedBox(height: 8), statuses],
+                    ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildSectionSwitch({required bool isWeb}) {
+    Widget seg(String key, String label, IconData icon) {
+      final on = _section == key;
+      return Expanded(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => setState(() => _section = key),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.symmetric(vertical: 11),
+            decoration: BoxDecoration(
+              color: on ? navy : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 18, color: on ? Colors.white : navy),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    label,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.poppins(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: on ? Colors.white : navy,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(isWeb ? 22 : 12, 14, isWeb ? 22 : 12, 2),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(color: const Color(0xFFD5E5EE)),
+            ),
+            child: Row(
+              children: [
+                seg('trainers', 'Trainer check-in', Icons.co_present_rounded),
+                const SizedBox(width: 4),
+                seg('students', 'Students by trainer', Icons.insights_rounded),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -405,92 +813,114 @@ class _AdminTeacherAttendanceScreenState
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1400),
             child: Column(
-              children: [
-                _buildTopToolbar(isWeb: isWeb),
-                _buildQuickTeacherFilters(isWeb: isWeb),
-                _buildHolidayAndRules(isWeb: isWeb),
-                _buildStatusSummary(
-                  totalCount: totalCount,
-                  presentCount: presentCount,
-                  lateCount: lateCount,
-                  absentCount: absentCount,
-                  isWeb: isWeb,
-                ),
-                Expanded(
-                  child: isLoading
-                      ? const Center(
-                          child: CircularProgressIndicator(
-                            color: navy,
-                            strokeWidth: 2.5,
-                          ),
-                        )
-                      : filteredList.isEmpty
-                      ? _buildEmptyState()
-                      : RefreshIndicator(
-                          color: navy,
-                          backgroundColor: Colors.white,
-                          onRefresh: fetchTeacherAttendance,
-                          child: LayoutBuilder(
-                            builder: (context, constraints) {
-                              final columns = constraints.maxWidth >= 1150
-                                  ? 3
-                                  : constraints.maxWidth >= 720
-                                  ? 2
-                                  : 1;
-
-                              final horizontal = isWeb ? 24.0 : 14.0;
-
-                              if (columns == 1) {
-                                return ListView.separated(
-                                  physics: const AlwaysScrollableScrollPhysics(
-                                    parent: BouncingScrollPhysics(),
-                                  ),
-                                  padding: EdgeInsets.fromLTRB(
-                                    horizontal,
-                                    2,
-                                    horizontal,
-                                    24,
-                                  ),
-                                  itemCount: filteredList.length,
-                                  separatorBuilder: (_, __) =>
-                                      const SizedBox(height: 9),
-                                  itemBuilder: (context, index) =>
-                                      _buildTeacherCard(
-                                        filteredList[index],
-                                        compact: false,
-                                      ),
-                                );
-                              }
-
-                              return GridView.builder(
-                                physics: const AlwaysScrollableScrollPhysics(
-                                  parent: BouncingScrollPhysics(),
-                                ),
-                                padding: EdgeInsets.fromLTRB(
-                                  horizontal,
-                                  2,
-                                  horizontal,
-                                  24,
-                                ),
-                                itemCount: filteredList.length,
-                                gridDelegate:
-                                    SliverGridDelegateWithFixedCrossAxisCount(
-                                      crossAxisCount: columns,
-                                      crossAxisSpacing: 10,
-                                      mainAxisSpacing: 10,
-                                      mainAxisExtent: 156,
-                                    ),
-                                itemBuilder: (context, index) =>
-                                    _buildTeacherCard(
-                                      filteredList[index],
-                                      compact: true,
-                                    ),
-                              );
-                            },
-                          ),
+              children: _section == 'students'
+                  ? [
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          isWeb ? 24 : 12,
+                          12,
+                          isWeb ? 24 : 12,
+                          4,
                         ),
-                ),
-              ],
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: _sectionPill(),
+                        ),
+                      ),
+                      const Expanded(
+                        child: AdminTrainerStudentAttendanceScreen(
+                          bodyOnly: true,
+                        ),
+                      ),
+                    ]
+                  : [
+                      _buildCompactHeader(
+                        isWeb: isWeb,
+                        totalCount: totalCount,
+                        presentCount: presentCount,
+                        lateCount: lateCount,
+                        absentCount: absentCount,
+                      ),
+                      _buildHolidayAndRules(isWeb: isWeb),
+                      Expanded(
+                        child: isLoading
+                            ? const Center(
+                                child: CircularProgressIndicator(
+                                  color: navy,
+                                  strokeWidth: 2.5,
+                                ),
+                              )
+                            : _tableView
+                            ? _buildTableView(filteredList, isWeb: isWeb)
+                            : filteredList.isEmpty
+                            ? _buildEmptyState()
+                            : RefreshIndicator(
+                                color: navy,
+                                backgroundColor: Colors.white,
+                                onRefresh: fetchTeacherAttendance,
+                                child: LayoutBuilder(
+                                  builder: (context, constraints) {
+                                    final columns = constraints.maxWidth >= 1150
+                                        ? 3
+                                        : constraints.maxWidth >= 720
+                                        ? 2
+                                        : 1;
+
+                                    final horizontal = isWeb ? 24.0 : 14.0;
+
+                                    if (columns == 1) {
+                                      return ListView.separated(
+                                        physics:
+                                            const AlwaysScrollableScrollPhysics(
+                                              parent: BouncingScrollPhysics(),
+                                            ),
+                                        padding: EdgeInsets.fromLTRB(
+                                          horizontal,
+                                          2,
+                                          horizontal,
+                                          24,
+                                        ),
+                                        itemCount: filteredList.length,
+                                        separatorBuilder: (_, __) =>
+                                            const SizedBox(height: 9),
+                                        itemBuilder: (context, index) =>
+                                            _buildTeacherCard(
+                                              filteredList[index],
+                                              compact: false,
+                                            ),
+                                      );
+                                    }
+
+                                    return GridView.builder(
+                                      physics:
+                                          const AlwaysScrollableScrollPhysics(
+                                            parent: BouncingScrollPhysics(),
+                                          ),
+                                      padding: EdgeInsets.fromLTRB(
+                                        horizontal,
+                                        2,
+                                        horizontal,
+                                        24,
+                                      ),
+                                      itemCount: filteredList.length,
+                                      gridDelegate:
+                                          SliverGridDelegateWithFixedCrossAxisCount(
+                                            crossAxisCount: columns,
+                                            crossAxisSpacing: 10,
+                                            mainAxisSpacing: 10,
+                                            mainAxisExtent: 156,
+                                          ),
+                                      itemBuilder: (context, index) =>
+                                          _buildTeacherCard(
+                                            filteredList[index],
+                                            compact: true,
+                                          ),
+                                    );
+                                  },
+                                ),
+                              ),
+                      ),
+                    ],
             ),
           ),
         ),
@@ -1284,6 +1714,318 @@ class _AdminTeacherAttendanceScreenState
     } catch (_) {
       return null;
     }
+  }
+
+  /// 👔 Owner / managers / office staff (from My Attendance) — shown in the table view
+  Future<void> _fetchOffice(String dateStr) async {
+    try {
+      final r = await http.get(
+        Uri.parse(
+          "${ApiEndpoints.baseUrl}/staff/attendance?date=$dateStr&_t=${DateTime.now().millisecondsSinceEpoch}",
+        ),
+        headers: ApiHeaders.auth(),
+      );
+      if (r.statusCode != 200) return;
+      final List people = (jsonDecode(r.body)['people'] as List?) ?? [];
+      if (!mounted) return;
+      setState(() {
+        _office = people
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+      });
+    } catch (e) {
+      debugPrint('Office staff load failed: $e');
+    }
+  }
+
+  int _stageNo(Map<String, dynamic> t) {
+    final m = RegExp(r'(\d)').firstMatch((t['stage'] ?? '').toString());
+    return m != null ? int.parse(m.group(1)!) : 99;
+  }
+
+  // ───────── 📋 View switch: Cards | Table ─────────
+  Widget _buildViewSwitch({required bool isWeb}) {
+    Widget chip(String label, IconData icon, bool table) {
+      final on = _tableView == table;
+      return Padding(
+        padding: const EdgeInsets.only(left: 8),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => setState(() => _tableView = table),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: on ? navy : cardColor,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: on ? navy : borderColor),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 16, color: on ? Colors.white : navy),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: GoogleFonts.poppins(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: on ? Colors.white : navy,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(isWeb ? 24 : 14, 0, isWeb ? 24 : 14, 10),
+      child: Row(
+        children: [
+          Text(
+            'View',
+            style: GoogleFonts.poppins(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: secondaryText,
+            ),
+          ),
+          chip('Cards', Icons.grid_view_rounded, false),
+          chip('Table', Icons.table_rows_rounded, true),
+        ],
+      ),
+    );
+  }
+
+  // ───────── 📋 Table: stage → trainer → online/offline, then admins ─────────
+  Widget _buildTableView(
+    List<Map<String, dynamic>> list, {
+    required bool isWeb,
+  }) {
+    final rows = [...list]
+      ..sort((a, b) {
+        final l = (a['language'] ?? '').toString().compareTo(
+          (b['language'] ?? '').toString(),
+        );
+        if (l != 0) return l;
+        final s = _stageNo(a).compareTo(_stageNo(b));
+        if (s != 0) return s;
+        final m = (a['mode'] ?? '').toString().compareTo(
+          (b['mode'] ?? '').toString(),
+        );
+        if (m != 0) return m;
+        return (a['section'] ?? '').toString().compareTo(
+          (b['section'] ?? '').toString(),
+        );
+      });
+
+    TextStyle head() => GoogleFonts.poppins(
+      fontSize: 12,
+      fontWeight: FontWeight.w700,
+      color: deepNavy,
+    );
+    TextStyle cell() => GoogleFonts.poppins(fontSize: 12.5, color: textColor);
+
+    Widget pill(String text, Color c) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      decoration: BoxDecoration(
+        color: c.withOpacity(0.10),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: c.withOpacity(0.35)),
+      ),
+      child: Text(
+        text,
+        style: GoogleFonts.poppins(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: c,
+        ),
+      ),
+    );
+
+    Widget card(String title, IconData icon, Widget table) => Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: cardColor,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+            child: Row(
+              children: [
+                Icon(icon, size: 18, color: navy),
+                const SizedBox(width: 8),
+                Text(
+                  title,
+                  style: GoogleFonts.poppins(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: textColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SingleChildScrollView(scrollDirection: Axis.horizontal, child: table),
+        ],
+      ),
+    );
+
+    final trainerTable = DataTable(
+      headingRowColor: MaterialStateProperty.all(softSurface),
+      headingRowHeight: 42,
+      dataRowMinHeight: 44,
+      dataRowMaxHeight: 52,
+      columnSpacing: 26,
+      columns: [
+        DataColumn(label: Text('#', style: head())),
+        DataColumn(label: Text('Language', style: head())),
+        DataColumn(label: Text('Stage', style: head())),
+        DataColumn(label: Text('Section', style: head())),
+        DataColumn(label: Text('Online / Offline', style: head())),
+        DataColumn(label: Text('Trainer', style: head())),
+        DataColumn(label: Text('Phone', style: head())),
+        DataColumn(label: Text('Today', style: head())),
+      ],
+      rows: [
+        for (int i = 0; i < rows.length; i++)
+          () {
+            final t = rows[i];
+            final mode = (t['mode'] ?? '').toString().toLowerCase();
+            final stage = _stageNo(t) == 99 ? '–' : 'Stage ${_stageNo(t)}';
+            final sec = (t['section'] ?? '').toString();
+            final status = (t['status'] ?? 'Absent').toString();
+            return DataRow(
+              cells: [
+                DataCell(Text('${i + 1}', style: cell())),
+                DataCell(
+                  Text(
+                    (t['language'] ?? '').toString().isEmpty
+                        ? '–'
+                        : t['language'].toString(),
+                    style: cell(),
+                  ),
+                ),
+                DataCell(
+                  Text(
+                    stage,
+                    style: cell().copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                DataCell(
+                  Text(sec.isEmpty ? '–' : sec.toUpperCase(), style: cell()),
+                ),
+                DataCell(
+                  pill(
+                    mode == 'online' ? 'ONLINE' : 'OFFLINE',
+                    mode == 'online' ? blue : const Color(0xFF8B6A00),
+                  ),
+                ),
+                DataCell(
+                  Text(
+                    (t['teacherName'] ?? '').toString(),
+                    style: cell().copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                DataCell(
+                  Text((t['teacherPhone'] ?? '').toString(), style: cell()),
+                ),
+                DataCell(pill(status.toUpperCase(), _statusColor(status))),
+              ],
+            );
+          }(),
+      ],
+    );
+
+    final officeTable = DataTable(
+      headingRowColor: MaterialStateProperty.all(softSurface),
+      headingRowHeight: 42,
+      dataRowMinHeight: 44,
+      dataRowMaxHeight: 52,
+      columnSpacing: 26,
+      columns: [
+        DataColumn(label: Text('#', style: head())),
+        DataColumn(label: Text('Name', style: head())),
+        DataColumn(label: Text('Role', style: head())),
+        DataColumn(label: Text('Today', style: head())),
+        DataColumn(label: Text('Time', style: head())),
+      ],
+      rows: [
+        for (int i = 0; i < _office.length; i++)
+          () {
+            final p = _office[i];
+            final status = (p['status'] ?? 'Absent').toString();
+            final role = (p['role'] ?? '').toString();
+            return DataRow(
+              cells: [
+                DataCell(Text('${i + 1}', style: cell())),
+                DataCell(
+                  Text(
+                    (p['name'] ?? '').toString(),
+                    style: cell().copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                DataCell(
+                  pill(
+                    (p['roleName'] ?? role).toString().toUpperCase(),
+                    role == 'admin' ? const Color(0xFF7A5AF8) : navy,
+                  ),
+                ),
+                DataCell(pill(status.toUpperCase(), _statusColor(status))),
+                DataCell(
+                  Text(
+                    (p['time'] ?? '').toString().isEmpty
+                        ? '–'
+                        : p['time'].toString(),
+                    style: cell(),
+                  ),
+                ),
+              ],
+            );
+          }(),
+      ],
+    );
+
+    final horizontal = isWeb ? 24.0 : 14.0;
+    return RefreshIndicator(
+      color: navy,
+      onRefresh: fetchTeacherAttendance,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(horizontal, 2, horizontal, 24),
+        children: [
+          card(
+            'Trainers — ${rows.length} (by language → stage → online/offline)',
+            Icons.school_rounded,
+            rows.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      'No trainers for these filters.',
+                      style: cell(),
+                    ),
+                  )
+                : trainerTable,
+          ),
+          card(
+            'Admins & managers — ${_office.length}',
+            Icons.admin_panel_settings_rounded,
+            _office.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text('No office staff found.', style: cell()),
+                  )
+                : officeTable,
+          ),
+        ],
+      ),
+    );
   }
 
   String _stageLabel(Map<String, dynamic> t) {

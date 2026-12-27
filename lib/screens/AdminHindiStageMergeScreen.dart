@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:get/get.dart';
+import 'package:lets_speake_manager/screens/merageUi.dart';
 import 'package:socket_io_client/socket_io_client.dart' as IO;
 import 'package:lets_speake_manager/Api/ApiendPoints.dart';
 import 'package:lets_speake_manager/Api/api_headers.dart';
@@ -20,7 +21,9 @@ import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
 ///  • Many stages can join one class: Stage 2 … 7 → Stage 1 (all 7 at a time).
 ///  • Unmerge here (or Stage 2's trainer taps "I'm back") → students go back to Stage 2.
 class AdminHindiStageMergeScreen extends StatefulWidget {
-  const AdminHindiStageMergeScreen({super.key});
+  /// shown INSIDE Stream Merge ("Hindi stages" tab) → no app bar / page title of its own
+  final bool bodyOnly;
+  const AdminHindiStageMergeScreen({super.key, this.bodyOnly = false});
 
   @override
   State<AdminHindiStageMergeScreen> createState() => _AdminHindiStageMergeScreenState();
@@ -320,8 +323,32 @@ class _AdminHindiStageMergeScreenState extends State<AdminHindiStageMergeScreen>
   // ============================================================
   // BUILD
   // ============================================================
+  /// create card + how it works + active merges (used alone inside Stream Merge)
+  Widget _bodyParts() => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          MergeTwoColumns(
+            left: _createCard(),
+            right: const MergeHowItWorks(steps: [
+              ('Merge', 'Hindi Stage 2\'s trainer is absent → merge Stage 2 into Stage 1. Many stages can join one class — even all 7.'),
+              ('Students move by themselves', 'Their Join button opens Stage 1\'s Hindi class. Students already in class are moved automatically.'),
+              ('Records stay in their stage', 'Stage 1\'s trainer sees them tagged "Stage 2". Attendance & practice are saved in Stage 2.'),
+              ('Unmerge', 'Unmerge here, or Stage 2\'s trainer taps "I\'m back". Students go back to Stage 2.'),
+            ]),
+          ),
+          const SizedBox(height: 28),
+          MergeActiveHeader(
+            title: 'Active Hindi merges',
+            pill: '${activeMerges.length} stage${activeMerges.length == 1 ? '' : 's'} merged',
+          ),
+          const SizedBox(height: 12),
+          _activeList(),
+        ],
+      );
+
   @override
   Widget build(BuildContext context) {
+    if (widget.bodyOnly) return _bodyParts();
     return Scaffold(
       backgroundColor: background,
       appBar: _appBar(),
@@ -457,109 +484,81 @@ class _AdminHindiStageMergeScreenState extends State<AdminHindiStageMergeScreen>
   Widget _createCard() {
     final free = _freeGuests;
     final allPicked = free.isNotEmpty && free.every(guestStages.contains);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: borderColor),
-        boxShadow: [BoxShadow(color: primary.withOpacity(.05), blurRadius: 16, offset: const Offset(0, 6))],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _label('1. Main class — trainer is PRESENT'),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: stages.map((st) {
-              final block = _hostBlock(st);
-              final selected = hostStage == st;
-              return _chip(
-                text: _name(st),
-                sub: block ?? (_guestsOf(st).isNotEmpty ? '+${_guestsOf(st).length}' : null),
-                selected: selected,
-                color: primary,
-                enabled: block == null,
-                onTap: () => setState(() {
-                  hostStage = st;
-                  guestStages.remove(st);
-                  _cleanSelection();
-                }),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              Expanded(child: _label('2. Join into it — trainer is ABSENT')),
-              if (hostStage != null && free.isNotEmpty)
-                TextButton(
-                  onPressed: () => setState(() {
-                    if (allPicked) {
-                      guestStages.clear();
-                    } else {
-                      guestStages.addAll(free);
-                    }
-                  }),
+    final guests = guestStages.toList()..sort();
+    final names = guests.map((g) => g.replaceAll('stage', '')).join(', ');
+    return MergeCreateCard(
+      subtitle: 'Hindi • all stages',
+      accent: MergeColors.purple,
+      children: [
+        mergeLabel('1. Stage with trainer present (main class)'),
+        const SizedBox(height: 8),
+        MergeTileRow(
+          count: stages.length,
+          tile: (i, w) {
+            final st = stages[i];
+            final block = _hostBlock(st);
+            final joined = _guestsOf(st).length;
+            return MergeTile(
+              big: _name(st),
+              sub: block ?? 'Main class',
+              selected: hostStage == st,
+              enabled: block == null,
+              color: MergeColors.success,
+              width: w,
+              badge: joined > 0 ? '+$joined' : null,
+              onTap: () => setState(() {
+                hostStage = st;
+                guestStages.remove(st);
+                _cleanSelection();
+              }),
+            );
+          },
+        ),
+        const SizedBox(height: 16),
+        mergeLabel(
+          '2. Stages joining (trainer absent)',
+          trailing: hostStage != null && free.isNotEmpty
+              ? InkWell(
+                  onTap: () => setState(() => allPicked ? guestStages.clear() : guestStages.addAll(free)),
                   child: Text(allPicked ? 'Clear' : 'Select all',
-                      style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: guestColor)),
-                ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: stages.map((st) {
-              final block = hostStage == null ? 'Pick main' : _guestBlock(st);
-              final selected = guestStages.contains(st);
-              return _chip(
-                text: _name(st),
-                sub: block,
-                selected: selected,
-                color: guestColor,
-                enabled: block == null,
-                check: true,
-                onTap: () => setState(() => selected ? guestStages.remove(st) : guestStages.add(st)),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 16),
-          if (hostStage != null && guestStages.isNotEmpty)
-            Container(
-              width: double.infinity,
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: const Color(0xFFF1EDFF), borderRadius: BorderRadius.circular(12)),
-              child: Text(
-                '${(guestStages.toList()..sort()).map(_name).join(', ')} students will join ${_name(hostStage!)}\'s Hindi class. '
-                'Their attendance & practice stay in their own stage.',
-                style: GoogleFonts.poppins(fontSize: 11.5, color: const Color(0xFF4A3AA8), fontWeight: FontWeight.w600, height: 1.4),
-              ),
-            ),
-          SizedBox(
-            width: double.infinity,
-            height: 50,
-            child: ElevatedButton.icon(
-              onPressed: isSubmitting ? null : _submit,
-              icon: isSubmitting
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : const Icon(Icons.merge_type_rounded),
-              label: Text(isSubmitting ? 'Merging…' : 'Merge stages',
-                  style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w700)),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: primary,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              ),
-            ),
-          ),
-        ],
-      ),
+                      style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.w700, color: MergeColors.primaryBlue)),
+                )
+              : Text('pick one or more', style: GoogleFonts.poppins(fontSize: 10, color: textSecondary)),
+        ),
+        const SizedBox(height: 8),
+        MergeTileRow(
+          count: stages.length,
+          tile: (i, w) {
+            final st = stages[i];
+            final block = hostStage == null ? 'Pick main' : _guestBlock(st);
+            final on = guestStages.contains(st);
+            return MergeTile(
+              big: _name(st),
+              sub: block ?? 'Stage',
+              selected: on,
+              enabled: block == null,
+              color: MergeColors.warning,
+              width: w,
+              onTap: () => setState(() => on ? guestStages.remove(st) : guestStages.add(st)),
+            );
+          },
+        ),
+        const SizedBox(height: 16),
+        MergeHint(
+          text: hostStage != null && guests.isNotEmpty
+              ? '${guests.map(_name).join(', ')} students will join ${_name(hostStage!)}\'s Hindi class. '
+                  'Their attendance & practice stay in their own stage.'
+              : null,
+          tip: 'Pick the Hindi stage(s) whose trainer is absent today.',
+        ),
+        const SizedBox(height: 16),
+        MergeButton(
+          label: hostStage == null || guests.isEmpty ? 'Merge stages' : 'Merge Stage $names into ${_name(hostStage!)}',
+          enabled: hostStage != null && guests.isNotEmpty,
+          busy: isSubmitting,
+          onPressed: _submit,
+        ),
+      ],
     );
   }
 

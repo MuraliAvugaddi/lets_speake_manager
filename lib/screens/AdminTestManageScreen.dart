@@ -9,6 +9,7 @@ import 'package:lets_speake_manager/Api/ApiendPoints.dart';
 import 'package:lets_speake_manager/Api/api_headers.dart';
 import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
 import 'package:lets_speake_manager/Api/stream_names.dart'; // 🧩 A → Stream E1
+import 'package:lets_speake_manager/screens/AdminTestDraftsScreen.dart'; // ✍️ "Trainer tests" tab
 
 
 
@@ -40,7 +41,8 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
   late String selectedLanguage;
   late String selectedStage;
 
-  int selectedTab = 0;
+  int selectedTab = 0; // 0 create • 1 results • 2 trainer tests
+  String rMode = 'All'; // results: All | Online | Offline
   int? correctOption;
   bool isUploading = false;
   bool isFetchingResults = false;
@@ -784,9 +786,16 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
                             isDesktop: isDesktop,
                             isTablet: isTablet,
                           )
-                        : _buildResultsPage(
+                        : selectedTab == 1
+                        ? _buildResultsPage(
                             isDesktop: isDesktop,
                             isTablet: isTablet,
+                          )
+                        : Padding(
+                            key: const ValueKey('trainer-tests'),
+                            padding: EdgeInsets.fromLTRB(isDesktop ? 28 : (isTablet ? 20 : 12), 10,
+                                isDesktop ? 28 : (isTablet ? 20 : 12), 0),
+                            child: const AdminTestDraftsScreen(bodyOnly: true),
                           ),
                   ),
                 ),
@@ -850,105 +859,47 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
     );
   }
 
+  /// [ ✍️ Create & Publish | 📊 Student Results | 👩‍🏫 Trainer tests ] — one small pill
   Widget _buildTabs() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isDesktop = constraints.maxWidth >= 800;
-
-        return Container(
-          height: isDesktop ? 56 : 52,
-          padding: EdgeInsets.all(isDesktop ? 4 : 4),
-          decoration: BoxDecoration(
-            color: surface,
-            borderRadius: BorderRadius.circular(isDesktop ? 14 : 13),
-            border: Border.all(color: border),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x0A155A88),
-                blurRadius: 12,
-                offset: Offset(0, 3),
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: _tabButton(
-                  index: 0,
-                  icon: Icons.edit_note_rounded,
-                  label: 'Create & Publish',
-                  isDesktop: isDesktop,
-                ),
-              ),
-              SizedBox(width: isDesktop ? 4 : 3),
-              Expanded(
-                child: _tabButton(
-                  index: 1,
-                  icon: Icons.bar_chart_rounded,
-                  label: 'Student Results',
-                  isDesktop: isDesktop,
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _tabButton({
-    required int index,
-    required IconData icon,
-    required String label,
-    required bool isDesktop,
-  }) {
-    final selected = selectedTab == index;
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(isDesktop ? 11 : 10),
+    Widget seg(int index, IconData icon, String label, Color c) {
+      final on = selectedTab == index;
+      return InkWell(
+        borderRadius: BorderRadius.circular(10),
         onTap: () {
           setState(() => selectedTab = index);
           if (index == 1) fetchResults();
         },
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOut,
-          height: double.infinity,
-          padding: EdgeInsets.symmetric(horizontal: isDesktop ? 14 : 9),
+          duration: const Duration(milliseconds: 160),
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(color: on ? c : Colors.transparent, borderRadius: BorderRadius.circular(10)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 17, color: on ? Colors.white : navy),
+            const SizedBox(width: 7),
+            Text(label,
+                style: GoogleFonts.poppins(fontSize: 12.5, fontWeight: FontWeight.w700, color: on ? Colors.white : text)),
+          ]),
+        ),
+      );
+    }
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Container(
+          padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
-            color: selected ? navy : const Color(0xFFF4F9FC),
-            borderRadius: BorderRadius.circular(isDesktop ? 11 : 10),
-            border: Border.all(
-              color: selected ? navy : border,
-              width: selected ? 1 : 0.8,
-            ),
+            color: surface,
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: border),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: isDesktop ? 18 : 16,
-                color: selected ? Colors.white : navy,
-              ),
-              SizedBox(width: isDesktop ? 7 : 6),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.poppins(
-                    color: selected ? Colors.white : text,
-                    fontSize: isDesktop ? 12.5 : 10.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            seg(0, Icons.edit_note_rounded, 'Create & Publish', navy),
+            seg(1, Icons.bar_chart_rounded, 'Student Results', navy),
+            seg(2, Icons.rate_review_outlined, 'Trainer tests', const Color(0xFF7A5AF8)),
+          ]),
         ),
       ),
     );
@@ -1465,7 +1416,25 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
   }) {
     final online = _getFilteredResults('online');
     final offline = _getFilteredResults('offline');
-    final total = online.length + offline.length;
+    final all = <Map<String, dynamic>>[
+      for (final r in online) {...Map<String, dynamic>.from(r as Map), '_mode': 'Online'},
+      for (final r in offline) {...Map<String, dynamic>.from(r as Map), '_mode': 'Offline'},
+    ];
+    if (rSort == 'Highest') {
+      all.sort((a, b) => _pct(b).compareTo(_pct(a)));
+    } else if (rSort == 'Lowest') {
+      all.sort((a, b) => _pct(a).compareTo(_pct(b)));
+    } else {
+      all.sort((a, b) {
+        final da = _when(a), db = _when(b);
+        if (da == null || db == null) return 0;
+        return db.compareTo(da);
+      });
+    }
+    final shown = rMode == 'All' ? all : all.where((r) => r['_mode'] == rMode).toList();
+    final passed = all.where((r) => _pct(r) >= 50).length;
+    final avg = all.isEmpty ? null : (all.map(_pct).reduce((a, b) => a + b) / all.length).round();
+    final pad = isDesktop ? 28.0 : (isTablet ? 20.0 : 12.0);
 
     return RefreshIndicator(
       color: navy,
@@ -1473,268 +1442,93 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
       onRefresh: fetchResults,
       child: SingleChildScrollView(
         key: const ValueKey('results-page'),
-        physics: const AlwaysScrollableScrollPhysics(
-          parent: BouncingScrollPhysics(),
-        ),
-        padding: EdgeInsets.fromLTRB(
-          isDesktop
-              ? 28
-              : isTablet
-                  ? 20
-                  : 12,
-          6,
-          isDesktop
-              ? 28
-              : isTablet
-                  ? 20
-                  : 12,
-          24,
-        ),
+        physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+        padding: EdgeInsets.fromLTRB(pad, 10, pad, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildResultsOverview(
-              total: total,
+            _resultsHeader(
+              total: all.length,
               online: online.length,
               offline: offline.length,
-              isDesktop: isDesktop,
+              passed: passed,
+              avg: avg,
             ),
-            const SizedBox(height: 10),
-            _buildResultsToolbar(),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             if (isFetchingResults)
               _loadingResults()
-            else ...[
-              _resultsSection(
-                title: 'Online students',
-                count: online.length,
-                accent: teal,
-                list: online,
-                columns: isDesktop
-                    ? 3
-                    : isTablet
-                        ? 2
-                        : 1,
-              ),
-              const SizedBox(height: 20),
-              _resultsSection(
-                title: 'Offline students',
-                count: offline.length,
-                accent: blue,
-                list: offline,
-                columns: isDesktop
-                    ? 3
-                    : isTablet
-                        ? 2
-                        : 1,
-              ),
-            ],
+            else if (shown.isEmpty)
+              _emptyResults(rMode == 'All' ? 'test' : rMode.toLowerCase())
+            else
+              _resultsTable(shown, wide: isDesktop || isTablet),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildResultsOverview({
+  // 🔹 small stat box
+  Widget _rStat(String value, String label, Color c, IconData icon) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(color: c.withAlpha(18), borderRadius: BorderRadius.circular(12)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 17, color: c),
+          const SizedBox(width: 8),
+          Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text(value, style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w800, color: text, height: 1.1)),
+            Text(label, style: GoogleFonts.poppins(fontSize: 10.5, fontWeight: FontWeight.w600, color: secondary)),
+          ]),
+        ]),
+      );
+
+  Widget _modePick(String m, int n) {
+    final on = rMode == m;
+    final c = m == 'Online' ? teal : (m == 'Offline' ? blue : navy);
+    return InkWell(
+      borderRadius: BorderRadius.circular(9),
+      onTap: () => setState(() => rMode = m),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(color: on ? c : Colors.transparent, borderRadius: BorderRadius.circular(9)),
+        child: Text('$m  $n',
+            style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: on ? Colors.white : text)),
+      ),
+    );
+  }
+
+  /// ONE card: title + language/stage • numbers • filters
+  Widget _resultsHeader({
     required int total,
     required int online,
     required int offline,
-    required bool isDesktop,
+    required int passed,
+    required int? avg,
   }) {
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.all(isDesktop ? 20 : 15),
-      decoration: BoxDecoration(
-        color: surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: border),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0D155A88),
-            blurRadius: 16,
-            offset: Offset(0, 5),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [deepNavy, blue],
-                  ),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.bar_chart_rounded,
-                  color: Colors.white,
-                  size: 21,
-                ),
-              ),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Student test results',
-                      style: GoogleFonts.poppins(
-                        color: text,
-                        fontSize: isDesktop ? 15 : 13,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '$selectedLanguage • ${_stageLabel(selectedStage)}',
-                      style: GoogleFonts.poppins(
-                        color: secondary,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (isDesktop)
-                Text(
-                  'Submission overview',
-                  style: GoogleFonts.poppins(
-                    color: secondary,
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final compact = constraints.maxWidth < 560;
-
-              final cards = [
-                _summaryMetric(
-                  icon: Icons.groups_rounded,
-                  label: 'Total submissions',
-                  value: '$total',
-                  accent: navy,
-                ),
-                _summaryMetric(
-                  icon: Icons.wifi_rounded,
-                  label: 'Online',
-                  value: '$online',
-                  accent: teal,
-                ),
-                _summaryMetric(
-                  icon: Icons.location_on_rounded,
-                  label: 'Offline',
-                  value: '$offline',
-                  accent: blue,
-                ),
-              ];
-
-              if (compact) {
-                return Column(
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(child: cards[0]),
-                        const SizedBox(width: 8),
-                        Expanded(child: cards[1]),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    cards[2],
-                  ],
-                );
-              }
-
-              return Row(
-                children: [
-                  Expanded(child: cards[0]),
-                  const SizedBox(width: 9),
-                  Expanded(child: cards[1]),
-                  const SizedBox(width: 9),
-                  Expanded(child: cards[2]),
-                ],
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _summaryMetric({
-    required IconData icon,
-    required String label,
-    required String value,
-    required Color accent,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-      decoration: BoxDecoration(
-        color: soft,
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: border),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: accent.withAlpha(24),
-              borderRadius: BorderRadius.circular(9),
-            ),
-            child: Icon(icon, color: accent, size: 16),
-          ),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.poppins(
-                    color: secondary,
-                    fontSize: 8.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 1),
-                Text(
-                  value,
-                  style: GoogleFonts.poppins(
-                    color: text,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildResultsToolbar() {
     return _card(
-      padding: const EdgeInsets.all(13),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final compact = constraints.maxWidth < 700;
-
-          final selectors = Row(
-            children: [
+      padding: const EdgeInsets.all(14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        LayoutBuilder(builder: (context, c) {
+          final title = Row(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(colors: [deepNavy, blue]),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(Icons.bar_chart_rounded, color: Colors.white, size: 19),
+            ),
+            const SizedBox(width: 10),
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Test results', style: GoogleFonts.poppins(fontSize: 14.5, fontWeight: FontWeight.w800, color: text)),
+              Text('$selectedLanguage • ${_stageLabel(selectedStage)}',
+                  style: GoogleFonts.poppins(fontSize: 11.5, color: secondary)),
+            ]),
+          ]);
+          final selectors = SizedBox(
+            width: c.maxWidth < 620 ? c.maxWidth : 380,
+            child: Row(children: [
               Expanded(
                 child: _dropdown(
                   label: 'Language',
@@ -1744,7 +1538,7 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
                   onChanged: _changeLanguage,
                 ),
               ),
-              const SizedBox(width: 9),
+              const SizedBox(width: 8),
               Expanded(
                 child: _dropdown(
                   label: 'Stage',
@@ -1755,95 +1549,157 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
                   onChanged: _changeStage,
                 ),
               ),
-            ],
+            ]),
           );
-
-          final title = Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE4F0F7),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(
-                  Icons.tune_rounded,
-                  color: navy,
-                  size: 17,
-                ),
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Result filters',
-                      style: GoogleFonts.poppins(
-                        color: text,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      'Choose a language and stage',
-                      style: GoogleFonts.poppins(
-                        color: secondary,
-                        fontSize: 8.5,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Material(
-                color: soft,
-                borderRadius: BorderRadius.circular(10),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: isFetchingResults ? null : fetchResults,
-                  child: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Icon(
-                      Icons.refresh_rounded,
-                      size: 18,
-                      color: isFetchingResults ? secondary : navy,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          );
-
-          if (compact) {
-            return Column(
-              children: [
-                title,
-                const SizedBox(height: 11),
-                selectors,
-                const SizedBox(height: 10),
-                _resultFilterRow(),
-              ],
-            );
+          if (c.maxWidth < 620) {
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [title, const SizedBox(height: 10), selectors]);
           }
+          return Row(children: [title, const Spacer(), selectors]);
+        }),
+        const SizedBox(height: 12),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          _rStat('$total', 'Submitted', navy, Icons.groups_rounded),
+          _rStat('$passed', 'Passed (50%+)', success, Icons.verified_rounded),
+          _rStat('${total - passed}', 'Below 50%', error, Icons.trending_down_rounded),
+          _rStat(avg == null ? '—' : '$avg%', 'Average score', const Color(0xFF7A5AF8), Icons.speed_rounded),
+        ]),
+        const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Divider(height: 1, color: border)),
+        Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(color: soft, borderRadius: BorderRadius.circular(12), border: Border.all(color: border)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              _modePick('All', total),
+              _modePick('Online', online),
+              _modePick('Offline', offline),
+            ]),
+          ),
+          _resultFilterRow(),
+        ]),
+      ]),
+    );
+  }
 
-          return Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(flex: 5, child: title),
-                  const SizedBox(width: 18),
-                  SizedBox(width: 390, child: selectors),
-                ],
-              ),
-              const SizedBox(height: 10),
-              _resultFilterRow(),
-            ],
-          );
-        },
+  /// 📋 results as a clean table (laptop) or compact rows (phone)
+  Widget _resultsTable(List<Map<String, dynamic>> list, {required bool wide}) {
+    TextStyle head() => GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.w700, color: secondary);
+    return _card(
+      padding: EdgeInsets.zero,
+      child: Column(children: [
+        if (wide)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: const BoxDecoration(
+              color: soft,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(17)),
+            ),
+            child: Row(children: [
+              SizedBox(width: 34, child: Text('#', style: head())),
+              Expanded(flex: 4, child: Text('Student', style: head())),
+              SizedBox(width: 90, child: Text('Class', style: head())),
+              Expanded(flex: 3, child: Text('Score', style: head())),
+              SizedBox(width: 92, child: Text('Result', style: head(), textAlign: TextAlign.center)),
+              SizedBox(width: 92, child: Text('When', style: head(), textAlign: TextAlign.right)),
+            ]),
+          ),
+        for (int i = 0; i < list.length; i++) ...[
+          if (i > 0 || !wide) const Divider(height: 1, color: border),
+          _resultRow(i + 1, list[i], wide: wide),
+        ],
+      ]),
+    );
+  }
+
+  Widget _resultRow(int n, Map<String, dynamic> m, {required bool wide}) {
+    final name = (m['userName'] ?? m['name'] ?? 'Unknown').toString();
+    final stream = StreamNames.of(m['stream']);
+    final phone = (m['userPhone'] ?? m['phone'] ?? '').toString();
+    final score = _asInt(m['score']);
+    final total = _asInt(m['totalQuestions']);
+    final pct = _pct(m).clamp(0, 100).round();
+    final ok = pct >= 50;
+    final rc = ok ? success : error;
+    final mode = '${m['_mode']}';
+    final mc = mode == 'Online' ? teal : blue;
+    final when = _when(m);
+    final whenText = when == null
+        ? ''
+        : '${when.day} ${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][when.month - 1]}';
+
+    final avatar = CircleAvatar(
+      radius: 17,
+      backgroundColor: mc.withAlpha(28),
+      child: Text(name.trim().isEmpty ? 'U' : name.trim()[0].toUpperCase(),
+          style: GoogleFonts.poppins(color: mc, fontSize: 13, fontWeight: FontWeight.w800)),
+    );
+    final who = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w700, color: text)),
+      Text([if (phone.isNotEmpty) phone, if (stream.isNotEmpty) stream].join(' • '),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: GoogleFonts.poppins(fontSize: 11, color: secondary)),
+    ]);
+    final bar = Row(children: [
+      Expanded(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: LinearProgressIndicator(
+            value: pct / 100,
+            minHeight: 7,
+            backgroundColor: const Color(0xFFE7EEF3),
+            valueColor: AlwaysStoppedAnimation(rc),
+          ),
+        ),
       ),
+      const SizedBox(width: 8),
+      Text('$score/$total', style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: text)),
+    ]);
+    final badge = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(color: rc.withAlpha(22), borderRadius: BorderRadius.circular(20)),
+      child: Text('$pct% ${ok ? '✓' : '✗'}',
+          textAlign: TextAlign.center,
+          style: GoogleFonts.poppins(fontSize: 11.5, fontWeight: FontWeight.w800, color: rc)),
+    );
+    final modeTag = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(color: mc.withAlpha(22), borderRadius: BorderRadius.circular(6)),
+      child: Text(mode, style: GoogleFonts.poppins(fontSize: 10.5, fontWeight: FontWeight.w700, color: mc)),
+    );
+
+    if (wide) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: Row(children: [
+          SizedBox(width: 34, child: Text('$n', style: GoogleFonts.poppins(fontSize: 12, color: secondary))),
+          Expanded(flex: 4, child: Row(children: [avatar, const SizedBox(width: 10), Expanded(child: who)])),
+          SizedBox(width: 90, child: Align(alignment: Alignment.centerLeft, child: modeTag)),
+          Expanded(flex: 3, child: Padding(padding: const EdgeInsets.only(right: 16), child: bar)),
+          SizedBox(width: 92, child: Center(child: badge)),
+          SizedBox(
+              width: 92,
+              child: Text(whenText, textAlign: TextAlign.right, style: GoogleFonts.poppins(fontSize: 11.5, color: secondary))),
+        ]),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      child: Row(children: [
+        avatar,
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            who,
+            const SizedBox(height: 6),
+            Row(children: [modeTag, const SizedBox(width: 8), Expanded(child: bar)]),
+          ]),
+        ),
+        const SizedBox(width: 10),
+        badge,
+      ]),
     );
   }
 
@@ -1944,261 +1800,6 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
     );
   }
 
-  Widget _resultsSection({
-    required String title,
-    required int count,
-    required Color accent,
-    required List<dynamic> list,
-    required int columns,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Container(
-              width: 9,
-              height: 9,
-              decoration: BoxDecoration(
-                color: accent,
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              title,
-              style: GoogleFonts.poppins(
-                color: text,
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(width: 7),
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 8,
-                vertical: 3,
-              ),
-              decoration: BoxDecoration(
-                color: accent.withAlpha(25),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                '$count',
-                style: GoogleFonts.poppins(
-                  color: accent,
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 9),
-        if (list.isEmpty)
-          _emptyResults(title)
-        else if (columns == 1)
-          Column(
-            children: List.generate(
-              list.length,
-              (index) => Padding(
-                padding: const EdgeInsets.only(bottom: 9),
-                child: _resultCard(list[index], accent),
-              ),
-            ),
-          )
-        else
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: list.length,
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: columns,
-              crossAxisSpacing: 10,
-              mainAxisSpacing: 10,
-              mainAxisExtent: 112,
-            ),
-            itemBuilder: (context, index) =>
-                _resultCard(list[index], accent),
-          ),
-      ],
-    );
-  }
-
-  Widget _resultCard(dynamic result, Color accent) {
-    final map = result is Map ? result : <dynamic, dynamic>{};
-    final name = (map['userName'] ?? map['name'] ?? 'Unknown').toString();
-    final stream = StreamNames.of(map['stream']);
-    final phone0 = (map['userPhone'] ?? map['phone'] ?? 'No phone').toString();
-    // 🧩 "98765… • Stream E2"
-    final phone = stream.isEmpty ? phone0 : '$phone0 • $stream';
-    final score = _asInt(map['score']);
-    final total = _asInt(map['totalQuestions']);
-    final percentage = total > 0
-        ? ((score / total) * 100).clamp(0, 100).toDouble()
-        : 0.0;
-    final resultColor = percentage >= 50 ? success : error;
-
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: border),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0A155A88),
-            blurRadius: 12,
-            offset: Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: accent.withAlpha(24),
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: accent.withAlpha(45),
-              ),
-            ),
-            child: Text(
-              name.trim().isNotEmpty
-                  ? name.trim()[0].toUpperCase()
-                  : 'U',
-              style: GoogleFonts.poppins(
-                color: accent,
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-          const SizedBox(width: 11),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.poppins(
-                    color: text,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.phone_outlined,
-                      color: secondary,
-                      size: 11,
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        phone,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.poppins(
-                          color: secondary,
-                          fontSize: 9,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Flexible(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: soft,
-                          borderRadius: BorderRadius.circular(7),
-                        ),
-                        child: Text(
-                          '$score of $total correct',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.poppins(
-                            color: secondary,
-                            fontSize: 8,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          Container(
-            width: 66,
-            padding: const EdgeInsets.symmetric(
-              horizontal: 6,
-              vertical: 8,
-            ),
-            decoration: BoxDecoration(
-              color: resultColor.withAlpha(18),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: resultColor.withAlpha(35),
-              ),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  '$score/$total',
-                  style: GoogleFonts.poppins(
-                    color: text,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 1),
-                Text(
-                  '${percentage.toStringAsFixed(0)}%',
-                  style: GoogleFonts.poppins(
-                    color: resultColor,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  percentage >= 50 ? 'Passed' : 'Below 50%',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.poppins(
-                    color: resultColor,
-                    fontSize: 7,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _loadingResults() {
     return _card(
       padding: const EdgeInsets.symmetric(vertical: 55),
@@ -2268,14 +1869,14 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
                   'No $title submissions yet',
                   style: GoogleFonts.poppins(
                     color: text,
-                    fontSize: 10.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   'Students who complete this test will appear here.',
-                  style: GoogleFonts.poppins(color: secondary, fontSize: 9),
+                  style: GoogleFonts.poppins(color: secondary, fontSize: 11.5),
                 ),
               ],
             ),

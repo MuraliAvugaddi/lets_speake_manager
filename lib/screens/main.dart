@@ -14,7 +14,7 @@ bool _loggedIn() {
   if (token is! String || token.isEmpty || user is! Map) return false;
   final role = (user['role'] ?? '').toString().toLowerCase();
   // 👔 owner / manager · 💰 accountant · ✅ quality check — each sees its own dashboard
-  return role == 'admin' || role == 'manager' || role == 'accountant' || role == 'quality';
+  return role == 'admin' || role == 'manager' || role == 'mentor' || role == 'accountant' || role == 'quality'; // 🧑‍🏫 mentor = like manager
 }
 
 void main() async {

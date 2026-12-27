@@ -208,6 +208,7 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
               : {
                     "accountant": "Accountant account created — it opens the Accounts dashboard (fees only).",
                     "quality": "Quality Check account created — it opens reels, study material and messages.",
+                    "mentor": "Mentor account created — she sees everything a manager sees.",
                   }[selectedRole] ??
                   "Manager account registered successfully.",
         );
@@ -558,6 +559,23 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
               ),
             ],
           ),
+          const SizedBox(height: 8),
+          // 🧑‍🏫 mentor = all manager screens
+          Row(
+            children: [
+              Expanded(
+                child: _choice(
+                  title: "Mentor",
+                  subtitle: "Same as manager",
+                  icon: Icons.psychology_alt_rounded,
+                  selected: selectedRole == "mentor",
+                  onTap: () => setState(() => selectedRole = "mentor"),
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Expanded(child: SizedBox()),
+            ],
+          ),
           const SizedBox(height: 14),
           _textField(
             nameController,
@@ -601,6 +619,14 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
               selectedRole == "accountant"
                   ? "Logs in to this admin app and sees ONLY: Fee Verification and Fees (status, reminders, monthly report). Can't open students, classes or settings."
                   : "Logs in to this admin app and sees ONLY: Posters & Reels, Study Material and Stage Messages (notifications to students). Can't open fees, students or classes.",
+              teal,
+            ),
+          ] else if (selectedRole == "mentor") ...[
+            _sectionDivider("Dashboard"),
+            const SizedBox(height: 11),
+            _info(
+              Icons.psychology_alt_rounded,
+              "The mentor logs in to this admin app and sees EVERYTHING a manager sees: students, attendance, live classes, merges, chats, tests, fees … (only the owner can make another owner).",
               teal,
             ),
           ] else if (selectedRole == "manager") ...[
@@ -803,6 +829,10 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
         grouped.putIfAbsent("MANAGERS", () => []).add(staff);
         continue;
       }
+      if (role == "mentor") {
+        grouped.putIfAbsent("MENTORS", () => []).add(staff);
+        continue;
+      }
       if (role == "accountant" || role == "quality") {
         grouped.putIfAbsent("ACCOUNTS & QUALITY CHECK", () => []).add(staff);
         continue;
@@ -830,6 +860,8 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
       ..sort((a, b) {
         if (a == "MANAGERS") return -1;
         if (b == "MANAGERS") return 1;
+        if (a == "MENTORS") return -1;
+        if (b == "MENTORS") return 1;
         if (a == "ACCOUNTS & QUALITY CHECK") return -1;
         if (b == "ACCOUNTS & QUALITY CHECK") return 1;
         return a.compareTo(b);
@@ -841,7 +873,7 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
           _groupSection(
             title: keys[i],
             staff: grouped[keys[i]]!,
-            isManagerGroup: keys[i] == "MANAGERS" || keys[i] == "ACCOUNTS & QUALITY CHECK",
+            isManagerGroup: keys[i] == "MANAGERS" || keys[i] == "MENTORS" || keys[i] == "ACCOUNTS & QUALITY CHECK",
           ),
           if (i != keys.length - 1) const SizedBox(height: 10),
         ],
@@ -1071,7 +1103,7 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
                       ),
                       const SizedBox(height: 14),
                       Text(
-                          {'manager': 'Edit manager', 'accountant': 'Edit accountant', 'quality': 'Edit quality check'}[editRole] ??
+                          {'manager': 'Edit manager', 'mentor': 'Edit mentor', 'accountant': 'Edit accountant', 'quality': 'Edit quality check'}[editRole] ??
                               'Edit trainer',
                           style: GoogleFonts.poppins(fontSize: 17, fontWeight: FontWeight.w800, color: textColor)),
                       Text('Phone number is the login username',
@@ -1235,7 +1267,7 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
                         ),
                       ),
                     ),
-                    _badge({'manager': 'MANAGER', 'accountant': 'ACCOUNTANT', 'quality': 'QUALITY CHECK'}[role.toLowerCase()] ?? 'TRAINER', roleColor),
+                    _badge({'manager': 'MANAGER', 'mentor': 'MENTOR', 'accountant': 'ACCOUNTANT', 'quality': 'QUALITY CHECK'}[role.toLowerCase()] ?? 'TRAINER', roleColor),
                   ],
                 ),
                 const SizedBox(height: 3),

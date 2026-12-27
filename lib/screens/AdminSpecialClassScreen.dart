@@ -44,7 +44,6 @@ class _AdminSpecialClassScreenState extends State<AdminSpecialClassScreen> {
   Map<String, dynamic>? rain;
   Map<String, dynamic>? assembly;
 
-  final titleCtrl = TextEditingController(text: 'Surendra Sir Special Class');
 
   // Why offline classes go online today (shown to trainers and students)
   static const List<String> reasons = ['🌧 Heavy rain', '🎉 Festival / holiday', '⚡ Power cut', '🚌 Transport problem'];
@@ -62,7 +61,6 @@ class _AdminSpecialClassScreenState extends State<AdminSpecialClassScreen> {
     final st = rain?['stages'];
     return st is List ? st.map((e) => e.toString()).toList() : const [];
   }
-  TimeOfDay pickedTime = const TimeOfDay(hour: 11, minute: 0);
 
   bool get rainOn => rain?['active'] == true;
   bool get assemblyOn => assembly?['active'] == true;
@@ -76,7 +74,6 @@ class _AdminSpecialClassScreenState extends State<AdminSpecialClassScreen> {
 
   @override
   void dispose() {
-    titleCtrl.dispose();
     reasonCtrl.dispose();
     super.dispose();
   }
@@ -96,11 +93,6 @@ class _AdminSpecialClassScreenState extends State<AdminSpecialClassScreen> {
       if (b is Map && b['message'] != null) return b['message'].toString();
     } catch (_) {}
     return '$fallback (${r.statusCode})';
-  }
-
-  String _timeLabel(TimeOfDay t) {
-    final h = t.hourOfPeriod == 0 ? 12 : t.hourOfPeriod;
-    return '${h.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')} ${t.period == DayPeriod.am ? 'AM' : 'PM'}';
   }
 
   Future<void> _load() async {
@@ -179,13 +171,12 @@ class _AdminSpecialClassScreenState extends State<AdminSpecialClassScreen> {
   }
 
   Future<void> _setAssembly(bool active) async {
-    final time = _timeLabel(pickedTime);
     final ok = await _confirm(
-      active ? 'Start special class mode?' : 'End special class?',
+      active ? 'Turn ON special class?' : 'Turn OFF special class?',
       active
-          ? 'Everyone — English and Hindi, all stages and streams, online and offline, and all trainers — joins ONE class at $time. Normal classes are paused until you remove this. Each student\'s attendance counts for all their stages.'
+          ? 'Everyone — English and Hindi, all stages and streams, online and offline, and all trainers — goes to Sir\'s class when they tap Join. Normal classes are paused until you turn it off. Each student\'s attendance counts for all their stages.'
           : 'Normal classes and attendance come back.',
-      active ? 'Start' : 'End & back to normal',
+      active ? 'Turn ON' : 'Turn OFF — back to normal',
       active ? purple : green,
     );
     if (!ok) return;
@@ -193,7 +184,8 @@ class _AdminSpecialClassScreenState extends State<AdminSpecialClassScreen> {
     try {
       final res = await http.post(Uri.parse('$_api/assembly'),
           headers: ApiHeaders.json(),
-          body: jsonEncode({'active': active, 'title': titleCtrl.text.trim(), 'startTime': time}));
+          // one button: title = default, start = now (the server fills both)
+          body: jsonEncode({'active': active}));
       if (res.statusCode == 200) {
         _snack(active ? '🎙 Special class set' : 'Back to normal', _msg(res, ''), active ? purple : green);
         await _load();
@@ -536,55 +528,15 @@ class _AdminSpecialClassScreenState extends State<AdminSpecialClassScreen> {
               assemblyOn, 'On'),
           const SizedBox(height: 14),
           if (!assemblyOn) ...[
-            TextField(
-              controller: titleCtrl,
-              maxLength: 120,
-              style: GoogleFonts.poppins(color: textColor, fontSize: 12.5),
-              decoration: InputDecoration(
-                labelText: 'Title students see',
-                counterText: '',
-                labelStyle: GoogleFonts.poppins(color: secondaryText, fontSize: 11.5),
-                filled: true,
-                fillColor: bg,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: borderColor)),
-                enabledBorder:
-                    OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: borderColor)),
-              ),
-            ),
-            const SizedBox(height: 10),
-            InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: () async {
-                final t = await showTimePicker(context: context, initialTime: pickedTime);
-                if (t != null) setState(() => pickedTime = t);
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
-                decoration: BoxDecoration(
-                  color: bg,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: borderColor),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.schedule_rounded, color: purple, size: 19),
-                    const SizedBox(width: 9),
-                    Expanded(
-                      child: Text('Start time: ${_timeLabel(pickedTime)}',
-                          style: GoogleFonts.poppins(color: textColor, fontSize: 12.5, fontWeight: FontWeight.w700)),
-                    ),
-                    Text('Change', style: GoogleFonts.poppins(color: purple, fontSize: 11, fontWeight: FontWeight.w700)),
-                  ],
-                ),
-              ),
-            ),
             const SizedBox(height: 12),
-            _point(Icons.pause_circle_outline_rounded, 'Normal classes are paused until you remove it.'),
-            _point(Icons.fact_check_rounded, 'One join = attendance for every stage the student has. Trainers too.'),
-            _point(Icons.mic_rounded, 'You speak from this app. Students join muted; you can let everyone talk or allow one person.'),
+            _point(Icons.notifications_active_rounded, 'Every student gets a notification.'),
+            _point(Icons.touch_app_rounded,
+                'Students tap Join on their OWN class as usual (any language, stage, stream) — it takes them to Sir\'s class. Trainers too (as listeners).'),
+            _point(Icons.fact_check_rounded, 'One join = attendance for every stage the student has.'),
+            _point(Icons.forum_rounded, 'Chat and raised hands are seen by everyone in the class (new app).'),
             const SizedBox(height: 10),
             _bigButton(
-              text: 'Set special class',
+              text: 'Turn ON special class',
               icon: Icons.campaign_rounded,
               color: purple,
               busy: savingAssembly,
@@ -603,7 +555,7 @@ class _AdminSpecialClassScreenState extends State<AdminSpecialClassScreen> {
                 children: [
                   Text((assembly?['title'] ?? 'Surendra Sir Special Class').toString(),
                       style: GoogleFonts.poppins(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800)),
-                  Text('Today at ${(assembly?['startTime'] ?? '').toString()} • students see a "Join" card',
+                  Text('ON since ${(assembly?['startTime'] ?? '').toString()} • every class "Join" goes to Sir\'s class',
                       style: GoogleFonts.poppins(color: Colors.white.withOpacity(.85), fontSize: 11)),
                   const SizedBox(height: 4),
                   Text(_since(assembly), style: GoogleFonts.poppins(color: Colors.white70, fontSize: 10)),
@@ -621,7 +573,7 @@ class _AdminSpecialClassScreenState extends State<AdminSpecialClassScreen> {
             ),
             const SizedBox(height: 8),
             _bigButton(
-              text: 'Remove — back to normal classes',
+              text: 'Turn OFF — back to normal classes',
               icon: Icons.undo_rounded,
               color: green,
               outlined: true,

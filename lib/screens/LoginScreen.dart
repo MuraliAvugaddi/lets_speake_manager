@@ -126,7 +126,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
 
     // 👔 admin / manager + 🗂 accountant / quality accounts open this app
     //    (all made in "Staff Accounts" — each one sees only its own dashboard)
-    if (userRole == 'admin' || userRole == 'manager' || userRole == 'accountant' || userRole == 'quality') {
+    if (userRole == 'admin' || userRole == 'manager' || userRole == 'mentor' || userRole == 'accountant' || userRole == 'quality') {
       await box.write('token', data['token']);
       await box.write('user', user);
 
@@ -136,6 +136,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
         'Welcome back',
         {
               'manager': 'Manager login successful.',
+              'mentor': 'Mentor login successful.',
               'accountant': 'Accounts dashboard — fees & verification.',
               'quality': 'Quality Check dashboard — reels, material & messages.',
             }[userRole] ??

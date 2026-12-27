@@ -332,6 +332,9 @@ class _ObserveClassScreenState extends State<_ObserveClassScreen> {
   bool _speaking = false; // 🎙 visible + mic allowed
   bool _micOn = false; // my mic right now (while speaking)
   bool _micBusy = false;
+  // 💬 class chat (messages typed in this class while you watch)
+  StreamSubscription<ClassSignal>? _sigSub;
+  final List<Map<String, dynamic>> _chat = [];
 
   @override
   void initState() {
@@ -339,8 +342,25 @@ class _ObserveClassScreenState extends State<_ObserveClassScreen> {
     _join();
   }
 
+  void _onSignal(ClassSignal s) {
+    if (s.type != 'msg' || !mounted) return;
+    final text = '${s.data['text'] ?? ''}'.trim();
+    if (text.isEmpty) return;
+    setState(() {
+      _chat.add({
+        'name': s.fromName.isEmpty ? 'Someone' : s.fromName,
+        'staff': s.fromStaff,
+        'text': text,
+        'private': s.data['private'] == true,
+        'at': DateTime.now(),
+      });
+      if (_chat.length > 200) _chat.removeAt(0);
+    });
+  }
+
   @override
   void dispose() {
+    _sigSub?.cancel();
     _sub?.cancel();
     _call?.leave(); // leaving = gone for everyone (mic off too)
     super.dispose();
@@ -535,6 +555,7 @@ class _ObserveClassScreenState extends State<_ObserveClassScreen> {
       final r = await c.join(connectOptions: CallConnectOptions(camera: TrackOption.disabled(), microphone: TrackOption.disabled()));
       if (r.isFailure) throw Exception('$r');
       _call = c;
+      _sigSub = c.signals.listen(_onSignal); // 💬 class chat
       _sub = c.state.asStream().listen((s) {
         if (!mounted) return;
         setState(() {
@@ -802,6 +823,8 @@ class _ObserveClassScreenState extends State<_ObserveClassScreen> {
                       _stat('$talking', 'Mic on', Icons.mic_rounded, _green),
                     ]),
                     const SizedBox(height: 14),
+                    _chatBox(),
+                    const SizedBox(height: 14),
                     _head('Trainer', trainers.length),
                     if (trainers.isEmpty)
                       _empty('The trainer is not in the class right now')
@@ -819,6 +842,62 @@ class _ObserveClassScreenState extends State<_ObserveClassScreen> {
                       ),
                   ],
                 ),
+    );
+  }
+
+  // 💬 messages typed in the class (newest at the bottom)
+  Widget _chatBox() {
+    String hm(DateTime t) =>
+        '${t.hour % 12 == 0 ? 12 : t.hour % 12}:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'AM' : 'PM'}';
+    final last = _chat.length > 40 ? _chat.sublist(_chat.length - 40) : _chat;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: _border)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.forum_rounded, size: 18, color: _navy),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text('Class chat (${_chat.length})',
+                style: GoogleFonts.poppins(fontWeight: FontWeight.w800, fontSize: 14, color: _text)),
+          ),
+          Text('since you joined', style: GoogleFonts.poppins(fontSize: 10.5, color: _secondary)),
+        ]),
+        const SizedBox(height: 8),
+        if (last.isEmpty)
+          Text('No messages yet. Messages typed in this class show here.',
+              style: GoogleFonts.poppins(fontSize: 12, color: _secondary))
+        else
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 260),
+            child: ListView(
+              shrinkWrap: true,
+              reverse: true,
+              children: [
+                for (final m in last.reversed)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Icon(m['staff'] == true ? Icons.school_rounded : Icons.person_rounded,
+                          size: 15, color: m['staff'] == true ? _navy : _blue),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text.rich(TextSpan(children: [
+                          TextSpan(
+                            text: '${m['name']}${m['staff'] == true ? ' (trainer)' : ''}${m['private'] == true ? ' • private' : ''}: ',
+                            style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: _text),
+                          ),
+                          TextSpan(text: '${m['text']}', style: GoogleFonts.poppins(fontSize: 12, color: _text)),
+                        ])),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(hm(m['at'] as DateTime), style: GoogleFonts.poppins(fontSize: 10, color: _secondary)),
+                    ]),
+                  ),
+              ],
+            ),
+          ),
+      ]),
     );
   }
 

@@ -14,7 +14,7 @@ import 'package:get_storage/get_storage.dart';
 class AdminRole {
   AdminRole._();
 
-  static const panelRoles = ['admin', 'manager', 'accountant', 'quality'];
+  static const panelRoles = ['admin', 'manager', 'mentor', 'accountant', 'quality'];
 
   /// role of the logged-in account ("admin", "manager", "accountant", "quality")
   static String get role {
@@ -22,7 +22,9 @@ class AdminRole {
     return user is Map ? (user['role'] ?? '').toString().toLowerCase() : '';
   }
 
-  static bool get isOwnerOrManager => role == 'admin' || role == 'manager';
+  /// 🧑‍🏫 a mentor has the same screens as a manager
+  static bool get isOwnerOrManager => role == 'admin' || role == 'manager' || role == 'mentor';
+  static bool get isMentor => role == 'mentor';
   static bool get isAccountant => role == 'accountant';
   static bool get isQuality => role == 'quality';
 
@@ -33,8 +35,8 @@ class AdminRole {
   ///   4 = Fees (status, reminders, month report) · 7 = Fee Verification
   ///   9 = Posters & Reels · 19 = Study Material · 20 = Stage Messages
   static Set<int>? get allowedPages {
-    if (isAccountant) return const {7, 4};
-    if (isQuality) return const {9, 19, 20};
+    if (isAccountant) return const {7, 4, 28}; // 28 = My Attendance (29 Dashboard = owner / manager only)
+    if (isQuality) return const {9, 19, 20, 28};
     return null;
   }
 
@@ -44,14 +46,14 @@ class AdminRole {
   static int get homePage {
     if (isAccountant) return 7;
     if (isQuality) return 9;
-    return 0;
+    return 29; // 🏠 Dashboard
   }
 
   /// dashboard name shown at the top of the menu
   static String get dashboardTitle {
     if (isAccountant) return 'Accounts';
     if (isQuality) return 'Quality Check';
-    return role == 'manager' ? 'Manager' : 'Owner';
+    return role == 'manager' ? 'Manager' : (role == 'mentor' ? 'Mentor' : 'Owner');
   }
 
   static String get dashboardSubtitle {

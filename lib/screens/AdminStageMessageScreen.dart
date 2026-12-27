@@ -285,69 +285,31 @@ class _AdminStageMessageScreenState extends State<AdminStageMessageScreen> {
             onRefresh: _load,
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.symmetric(horizontal: pad, vertical: 20),
+              padding: EdgeInsets.symmetric(horizontal: pad, vertical: 16),
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 900),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Stage Messages',
-                        style: GoogleFonts.poppins(
-                          fontSize: 23,
-                          fontWeight: FontWeight.w700,
-                          color: textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Send a message only to the students you choose — for example English • Stage 2 • Online. '
-                        'They see it in the app (🔔 Messages) and get a phone notification.',
-                        style: GoogleFonts.poppins(
-                          fontSize: 12.5,
-                          color: textSecondary,
-                          height: 1.45,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      _composeCard(),
-                      const SizedBox(height: 24),
-                      Row(
-                        children: [
-                          Text(
-                            'Sent messages',
-                            style: GoogleFonts.poppins(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                              color: textPrimary,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: primary.withOpacity(.10),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              '${sent.length}',
-                              style: GoogleFonts.poppins(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                color: primary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      _list(),
-                    ],
+                  constraints: BoxConstraints(
+                    maxWidth: c.maxWidth >= 1100 ? 1280 : 820,
                   ),
+                  child: c.maxWidth >= 1100
+                      // 💻 laptop: write on the left, sent list on the right
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(flex: 6, child: _composeCard()),
+                            const SizedBox(width: 18),
+                            Expanded(flex: 5, child: _sentSection()),
+                          ],
+                        )
+                      // 📱 phone: one column
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _composeCard(),
+                            const SizedBox(height: 20),
+                            _sentSection(),
+                          ],
+                        ),
                 ),
               ),
             ),
@@ -356,6 +318,47 @@ class _AdminStageMessageScreenState extends State<AdminStageMessageScreen> {
       ),
     );
   }
+
+  Widget _sentSection() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: const EdgeInsets.only(left: 2, top: 4),
+        child: Row(
+          children: [
+            const Icon(Icons.history_rounded, size: 19, color: primary),
+            const SizedBox(width: 7),
+            Text(
+              'Sent messages',
+              style: GoogleFonts.poppins(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: textPrimary,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+              decoration: BoxDecoration(
+                color: primary.withOpacity(.10),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                '${sent.length}',
+                style: GoogleFonts.poppins(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: primary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 10),
+      _list(),
+    ],
+  );
 
   PreferredSizeWidget _appBar() {
     final isMobile = MediaQuery.sizeOf(context).width < 700;
@@ -376,7 +379,8 @@ class _AdminStageMessageScreenState extends State<AdminStageMessageScreen> {
                   child: IconButton(
                     tooltip: 'Open menu',
                     onPressed: AdminShellNavigation.openDrawer,
-                    icon: AdminMenuIcon(Icons.menu_rounded,
+                    icon: AdminMenuIcon(
+                      Icons.menu_rounded,
                       color: textPrimary,
                       size: 25,
                     ),
@@ -451,224 +455,336 @@ class _AdminStageMessageScreenState extends State<AdminStageMessageScreen> {
     child: child,
   );
 
-  Widget _label(String t) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Text(
-      t,
-      style: GoogleFonts.poppins(
-        fontSize: 12.5,
-        fontWeight: FontWeight.w700,
-        color: textPrimary,
-      ),
-    ),
-  );
+  // 🔹 small selectable chip (32px)
+  Widget _pick(String text, bool on, Color color, VoidCallback onTap) =>
+      InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: on ? color : Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: on ? color : borderColor),
+          ),
+          child: Text(
+            text,
+            style: GoogleFonts.poppins(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: on ? Colors.white : textPrimary,
+            ),
+          ),
+        ),
+      );
 
-  Widget _chip({
-    required String text,
-    required bool selected,
-    required Color color,
-    required VoidCallback onTap,
-  }) {
-    return ChoiceChip(
-      label: Text(text),
-      selected: selected,
-      showCheckmark: false,
-      selectedColor: color,
-      backgroundColor: Colors.white,
-      side: BorderSide(color: selected ? color : borderColor),
-      labelStyle: GoogleFonts.poppins(
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
-        color: selected ? Colors.white : textPrimary,
-      ),
-      onSelected: (_) => onTap(),
-    );
-  }
-
-  InputDecoration _input(String hint) => InputDecoration(
-    hintText: hint,
-    hintStyle: GoogleFonts.poppins(fontSize: 13, color: textSecondary),
-    filled: true,
-    fillColor: const Color(0xFFF7FBFD),
-    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-    border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: borderColor),
-    ),
-    enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: borderColor),
-    ),
-    focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide(color: langColor, width: 1.4),
+  /// "Course   (English)(Hindi)(Both)" — label on the left, chips on the right
+  Widget _toRow(String label, IconData icon, List<Widget> chips) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 92,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(
+              children: [
+                Icon(icon, size: 15, color: textSecondary),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: GoogleFonts.poppins(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Expanded(child: Wrap(spacing: 6, runSpacing: 6, children: chips)),
+      ],
     ),
   );
 
   Widget _composeCard() {
+    final total = titleCtrl.text.length + msgCtrl.text.length;
     return _card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 1) course
-          _label('1. Course'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          Row(
             children: [
-              _chip(
-                text: 'English',
-                selected: language == 'English',
-                color: primary,
-                onTap: () => setState(() => language = 'English'),
-              ),
-              _chip(
-                text: 'Hindi • हिंदी',
-                selected: language == 'Hindi',
-                color: hindiColor,
-                onTap: () => setState(() => language = 'Hindi'),
-              ),
-              _chip(
-                text: 'Both',
-                selected: language == 'All',
-                color: teal,
-                onTap: () => setState(() => language = 'All'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          // 2) stages
-          _label('2. Stages (tap one or more)'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _chip(
-                text: 'All stages',
-                selected: stages.isEmpty,
-                color: langColor,
-                onTap: () => setState(stages.clear),
-              ),
-              for (var n = 1; n <= 7; n++)
-                _chip(
-                  text: 'Stage $n',
-                  selected: stages.contains(n),
-                  color: langColor,
-                  onTap: () => setState(() {
-                    if (!stages.remove(n)) stages.add(n);
-                  }),
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: langColor.withOpacity(.10),
+                  borderRadius: BorderRadius.circular(10),
                 ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          // 3) online / offline
-          _label('3. Students'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _chip(
-                text: 'Online & Offline',
-                selected: mode == 'all',
-                color: primary,
-                onTap: () => setState(() => mode = 'all'),
+                child: Icon(Icons.campaign_rounded, color: langColor, size: 19),
               ),
-              _chip(
-                text: '🌐 Online only',
-                selected: mode == 'online',
-                color: teal,
-                onTap: () => setState(() => mode = 'online'),
-              ),
-              _chip(
-                text: '🏫 Offline only',
-                selected: mode == 'offline',
-                color: warningColor,
-                onTap: () => setState(() => mode = 'offline'),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'New message',
+                      style: GoogleFonts.poppins(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: textPrimary,
+                      ),
+                    ),
+                    Text(
+                      'Shows in the app (🔔 Messages) + phone notification',
+                      style: GoogleFonts.poppins(
+                        fontSize: 11,
+                        color: textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 10),
+            child: Divider(height: 1, color: borderColor),
+          ),
 
-          // 4) message
-          _label('4. Message'),
-          TextField(
-            controller: titleCtrl,
-            maxLength: 120,
-            style: GoogleFonts.poppins(fontSize: 13.5),
-            decoration: _input('Title (optional) — e.g. Class time changed'),
-          ),
-          const SizedBox(height: 4),
-          TextField(
-            controller: msgCtrl,
-            minLines: 4,
-            maxLines: 10,
-            maxLength: 2000,
-            keyboardType: TextInputType.multiline,
-            style: GoogleFonts.poppins(fontSize: 13.5, height: 1.45),
-            decoration: _input('Write the message for these students…'),
-          ),
+          // 👥 who gets it
+          _toRow('Course', Icons.translate_rounded, [
+            _pick(
+              'English',
+              language == 'English',
+              primary,
+              () => setState(() => language = 'English'),
+            ),
+            _pick(
+              'Hindi • हिंदी',
+              language == 'Hindi',
+              hindiColor,
+              () => setState(() => language = 'Hindi'),
+            ),
+            _pick(
+              'Both',
+              language == 'All',
+              teal,
+              () => setState(() => language = 'All'),
+            ),
+          ]),
+          _toRow('Stages', Icons.layers_rounded, [
+            _pick(
+              'All',
+              stages.isEmpty,
+              langColor,
+              () => setState(stages.clear),
+            ),
+            for (var n = 1; n <= 7; n++)
+              _pick(
+                '$n',
+                stages.contains(n),
+                langColor,
+                () => setState(() {
+                  if (!stages.remove(n)) stages.add(n);
+                }),
+              ),
+          ]),
+          _toRow('Students', Icons.groups_rounded, [
+            _pick(
+              'Everyone',
+              mode == 'all',
+              primary,
+              () => setState(() => mode = 'all'),
+            ),
+            _pick(
+              '🌐 Online',
+              mode == 'online',
+              teal,
+              () => setState(() => mode = 'online'),
+            ),
+            _pick(
+              '🏫 Offline',
+              mode == 'offline',
+              warningColor,
+              () => setState(() => mode = 'offline'),
+            ),
+          ]),
           const SizedBox(height: 10),
 
-          // who gets it
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
+          // ✍️ one box: title on top, message below (like an email)
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
             decoration: BoxDecoration(
-              color: langColor.withOpacity(.08),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: langColor.withOpacity(.25)),
+              color: const Color(0xFFF7FBFD),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: borderColor),
             ),
-            child: Row(
+            child: Column(
               children: [
-                Icon(Icons.groups_rounded, color: langColor, size: 20),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Text(
-                    'Goes to:  $_groupText',
-                    style: GoogleFonts.poppins(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: textPrimary,
+                TextField(
+                  controller: titleCtrl,
+                  maxLength: 120,
+                  onChanged: (_) => setState(() {}),
+                  style: GoogleFonts.poppins(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: textPrimary,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'Title (optional) — e.g. Class time changed',
+                    hintStyle: GoogleFonts.poppins(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w500,
+                      color: textSecondary,
+                    ),
+                    border: InputBorder.none,
+                    counterText: '',
+                    contentPadding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+                  ),
+                ),
+                const Divider(
+                  height: 1,
+                  color: borderColor,
+                  indent: 14,
+                  endIndent: 14,
+                ),
+                TextField(
+                  controller: msgCtrl,
+                  minLines: 4,
+                  maxLines: 10,
+                  maxLength: 2000,
+                  onChanged: (_) => setState(() {}),
+                  keyboardType: TextInputType.multiline,
+                  style: GoogleFonts.poppins(
+                    fontSize: 13.5,
+                    height: 1.45,
+                    color: textPrimary,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'Write the message for these students…',
+                    hintStyle: GoogleFonts.poppins(
+                      fontSize: 13,
+                      color: textSecondary,
+                    ),
+                    border: InputBorder.none,
+                    counterText: '',
+                    contentPadding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                    child: Text(
+                      '${msgCtrl.text.length}/2000',
+                      style: GoogleFonts.poppins(
+                        fontSize: 10.5,
+                        color: total > 0 ? textSecondary : borderColor,
+                      ),
                     ),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: ElevatedButton.icon(
-              onPressed: sending ? null : _send,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: primary,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+          const SizedBox(height: 12),
+
+          // 📤 "Goes to" + Send in one row
+          LayoutBuilder(
+            builder: (context, c) {
+              final goes = Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
                 ),
-              ),
-              icon: sending
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
+                decoration: BoxDecoration(
+                  color: langColor.withOpacity(.08),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.near_me_rounded, color: langColor, size: 17),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: 'Goes to  ',
+                              style: GoogleFonts.poppins(
+                                fontSize: 11.5,
+                                color: textSecondary,
+                              ),
+                            ),
+                            TextSpan(
+                              text: _groupText,
+                              style: GoogleFonts.poppins(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: textPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    )
-                  : const Icon(Icons.send_rounded, size: 19),
-              label: Text(
-                sending ? 'Sending…' : 'Send message',
-                style: GoogleFonts.poppins(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
+                    ),
+                  ],
                 ),
-              ),
-            ),
+              );
+              final send = SizedBox(
+                height: 44,
+                child: ElevatedButton.icon(
+                  onPressed: sending ? null : _send,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: primary,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  icon: sending
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.send_rounded, size: 18),
+                  label: Text(
+                    sending ? 'Sending…' : 'Send',
+                    style: GoogleFonts.poppins(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              );
+              if (c.maxWidth < 460) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [goes, const SizedBox(height: 10), send],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: goes),
+                  const SizedBox(width: 10),
+                  send,
+                ],
+              );
+            },
           ),
         ],
       ),

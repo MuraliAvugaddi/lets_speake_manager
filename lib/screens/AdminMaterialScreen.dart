@@ -11,6 +11,7 @@ import 'package:http/http.dart' as http;
 import 'package:lets_speake_manager/Api/ApiendPoints.dart';
 import 'package:lets_speake_manager/Api/api_headers.dart';
 import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
+import 'package:lets_speake_manager/screens/AdminMaterialAccessScreen.dart'; // 🔓 "Who can see" tab
 
 /// 📚 STUDY MATERIAL — upload one PDF per stage day (English + Hindi, Stage 1–7)
 ///
@@ -517,6 +518,61 @@ class _AdminMaterialScreenState extends State<AdminMaterialScreen> {
   // ============================================================
   // BUILD
   // ============================================================
+  String _tab = 'upload'; // upload | access
+
+  /// [ 📤 Upload PDFs | 🔓 Who can see ]
+  Widget _tabSwitch() {
+    Widget seg(String key, String label, String sub, IconData icon, Color c) {
+      final on = _tab == key;
+      return Expanded(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => setState(() => _tab = key),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
+            decoration: BoxDecoration(color: on ? c : Colors.transparent, borderRadius: BorderRadius.circular(12)),
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(icon, size: 18, color: on ? Colors.white : textPrimary),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.poppins(
+                          fontSize: 13, fontWeight: FontWeight.w700, color: on ? Colors.white : textPrimary)),
+                  Text(sub,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.poppins(
+                          fontSize: 9.5, fontWeight: FontWeight.w600, color: on ? Colors.white70 : textSecondary)),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+      );
+    }
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 560),
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: const Color(0xFFD5E5EE)),
+        ),
+        child: Row(children: [
+          seg('upload', 'Upload PDFs', 'Stage day material', Icons.upload_file_rounded, primary),
+          const SizedBox(width: 4),
+          seg('access', 'Who can see', 'Open / lock per student', Icons.lock_open_rounded, const Color(0xFF16A66A)),
+        ]),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -549,15 +605,22 @@ class _AdminMaterialScreenState extends State<AdminMaterialScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Upload a PDF for any stage day. Students\' phones download it once and keep it offline. '
-                        'Upload the same day again to update it.',
+                        _tab == 'access'
+                            ? 'Choose which stages\' material each student can open — Live, Material only or Locked.'
+                            : 'Upload a PDF for any stage day. Students\' phones download it once and keep it offline. '
+                                'Upload the same day again to update it.',
                         style: GoogleFonts.poppins(
                           fontSize: 12.5,
                           color: textSecondary,
                           height: 1.45,
                         ),
                       ),
+                      const SizedBox(height: 14),
+                      _tabSwitch(),
                       const SizedBox(height: 16),
+                      if (_tab == 'access')
+                        const AdminMaterialAccessScreen(bodyOnly: true)
+                      else ...[
                       _picker(),
                       const SizedBox(height: 16),
                       _uploadCard(),
@@ -595,6 +658,7 @@ class _AdminMaterialScreenState extends State<AdminMaterialScreen> {
                       ),
                       const SizedBox(height: 12),
                       _list(),
+                      ],
                     ],
                   ),
                 ),

@@ -59,7 +59,8 @@ class _AdimeStudentAttdance_screenState
   String selectedMode = "All";
   String selectedStatus = "All";
   String selectedPractice = "All"; // All | Practiced | Not practiced
-  String selectedSection = "All"; // 🧩 online stream: All | A (Stream E1) | B (Stream E2) …
+  String selectedSection =
+      "All"; // 🧩 online stream: All | A (Stream E1) | B (Stream E2) …
   String searchQuery = "";
 
   final TextEditingController searchController = TextEditingController();
@@ -248,7 +249,8 @@ class _AdimeStudentAttdance_screenState
               : status == selectedStatus);
 
       // 🧩 Stream filter → only ONLINE students of that stream
-      final matchSection = selectedSection == "All" || _inStream(s, selectedSection);
+      final matchSection =
+          selectedSection == "All" || _inStream(s, selectedSection);
 
       final practiced = s['practiced'] == true;
       final matchPractice =
@@ -273,7 +275,8 @@ class _AdimeStudentAttdance_screenState
     return set.toList()..sort();
   }
 
-  int _sectionCount(String sec) => combinedList.where((s) => _inStream(s, sec)).length;
+  int _sectionCount(String sec) =>
+      combinedList.where((s) => _inStream(s, sec)).length;
 
   // 🧩 the top numbers follow the chosen stream (E1 → only E1 students)
   List<dynamic> get _scoped => selectedSection == 'All'
@@ -281,16 +284,13 @@ class _AdimeStudentAttdance_screenState
       : combinedList.where((s) => _inStream(s, selectedSection)).toList();
 
   int get totalCount => _scoped.length;
-  int get presentCount =>
-      _scoped.where((s) => s['status'] == 'Present').length;
+  int get presentCount => _scoped.where((s) => s['status'] == 'Present').length;
   int get partialCount => _scoped
       .where((s) => s['status'] == 'Partial' || s['status'] == 'Late')
       .length;
-  int get absentCount =>
-      _scoped.where((s) => s['status'] == 'Absent').length;
+  int get absentCount => _scoped.where((s) => s['status'] == 'Absent').length;
   // 🎤 Speaking practice marked by the trainer in the live class
-  int get practicedCount =>
-      _scoped.where((s) => s['practiced'] == true).length;
+  int get practicedCount => _scoped.where((s) => s['practiced'] == true).length;
 
   @override
   Widget build(BuildContext context) {
@@ -428,10 +428,9 @@ class _AdimeStudentAttdance_screenState
                 _buildToolbar(isWeb: isWeb, isTablet: isTablet),
                 // 🧰 Class / Stage / Timing / Mode / Practice → "Filter" side panel (saves space)
                 _buildAppliedFilters(isWeb: isWeb),
+                // 📊 ONE thin row: status chips + Stream ▾ + Timings ▾ (same white block)
+                _buildSummaryCard(isWeb: isWeb),
                 _buildHolidayBanner(isWeb: isWeb),
-                _buildMetrics(isWeb: isWeb),
-                _buildStreamStrip(isWeb: isWeb), // 🧩 E1 / E2 … present / late / absent
-                _buildBatchSummaryStrip(isWeb: isWeb),
                 _buildOtherBatchBanner(isWeb: isWeb),
                 Expanded(
                   child: _buildStudentContent(isWeb: isWeb, isTablet: isTablet),
@@ -738,22 +737,13 @@ class _AdimeStudentAttdance_screenState
         },
       );
     }
-    if (selectedSection != 'All') {
-      add(
-        StreamNames.of(selectedSection),
-        const Color(0xFF0F8C8C),
-        () => setState(() => selectedSection = 'All'),
-      );
-    }
+    // (stream + status are shown in the summary row below → no extra pill)
     if (selectedPractice != 'All') {
       add(
         selectedPractice,
         selectedPractice == 'Practiced' ? success : error,
         () => setState(() => selectedPractice = 'All'),
       );
-    }
-    if (selectedStatus != 'All') {
-      add(selectedStatus, navy, () => setState(() => selectedStatus = 'All'));
     }
     if (pills.isEmpty) return const SizedBox.shrink();
 
@@ -803,7 +793,11 @@ class _AdimeStudentAttdance_screenState
       {'key': 'stage', 'title': 'Stage', 'icon': Icons.layers_rounded},
       {'key': 'batch', 'title': 'Class timing', 'icon': Icons.schedule_rounded},
       {'key': 'mode', 'title': 'Online / Offline', 'icon': Icons.wifi_rounded},
-      {'key': 'section', 'title': 'Stream (online)', 'icon': Icons.view_stream_rounded},
+      {
+        'key': 'section',
+        'title': 'Stream (online)',
+        'icon': Icons.view_stream_rounded,
+      },
       {
         'key': 'practice',
         'title': 'Speaking practice',
@@ -953,7 +947,10 @@ class _AdimeStudentAttdance_screenState
                   anyLoaded
                       ? 'Online students only • counts are for the list loaded now'
                       : 'Choose a stream, then Show results. (Counts appear after the server update.)',
-                  style: GoogleFonts.poppins(color: secondaryText, fontSize: 10),
+                  style: GoogleFonts.poppins(
+                    color: secondaryText,
+                    fontSize: 10,
+                  ),
                 ),
               ),
             ];
@@ -1252,6 +1249,324 @@ class _AdimeStudentAttdance_screenState
     }
   }
 
+  // =====================================================================
+  // 📊 COMPACT SUMMARY CARD
+  //   Status   ● 11 All  ● 0 Present  ● 0 Late  ● 11 Absent
+  //   Streams  (All 0/7) (E1 0/1) (E3 0/6)            ← tap = only that stream
+  //   Timings  (5:30–7:00 0/6) (7:00–8:30 0/6) …       ← tap = who came / late / absent
+  //   Each chip is ONE line; late / absent show on hover (tooltip).
+  // =====================================================================
+  Widget _sumStatus(String label, int value, Color c, String key) {
+    final on = selectedStatus == key;
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: () => setState(() => selectedStatus = key),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        decoration: BoxDecoration(
+          color: on ? c.withOpacity(.12) : cardColor,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: on ? c : borderColor, width: on ? 1.4 : 1),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              '$value',
+              style: GoogleFonts.poppins(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: textColor,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: GoogleFonts.poppins(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: secondaryText,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// small dropdown-looking button: "≡ Stream E3  0/6 ▾"
+  Widget _menuButton({
+    required IconData icon,
+    required String label,
+    String? count,
+    required bool active,
+    required Color accent,
+  }) => AnimatedContainer(
+    duration: const Duration(milliseconds: 150),
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    decoration: BoxDecoration(
+      color: active ? accent.withOpacity(.10) : cardColor,
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(
+        color: active ? accent : borderColor,
+        width: active ? 1.4 : 1,
+      ),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: accent),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: GoogleFonts.poppins(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: textColor,
+          ),
+        ),
+        if (count != null) ...[
+          const SizedBox(width: 6),
+          Text(
+            count,
+            style: GoogleFonts.poppins(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: accent,
+            ),
+          ),
+        ],
+        const SizedBox(width: 2),
+        const Icon(
+          Icons.keyboard_arrow_down_rounded,
+          size: 18,
+          color: secondaryText,
+        ),
+      ],
+    ),
+  );
+
+  PopupMenuItem<String> _menuRow(
+    String value,
+    String title,
+    int done,
+    int total,
+    String sub, {
+    bool selected = false,
+  }) {
+    final c = total > 0 && done == total
+        ? success
+        : (done == 0 ? error : const Color(0xFFC78B00));
+    return PopupMenuItem<String>(
+      value: value,
+      height: 46,
+      child: Row(
+        children: [
+          Icon(
+            selected
+                ? Icons.radio_button_checked_rounded
+                : Icons.radio_button_off_rounded,
+            size: 16,
+            color: selected ? navy : borderColor,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  style: GoogleFonts.poppins(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: textColor,
+                  ),
+                ),
+                Text(
+                  sub,
+                  style: GoogleFonts.poppins(
+                    fontSize: 10.5,
+                    color: secondaryText,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+            decoration: BoxDecoration(
+              color: c.withOpacity(.12),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              '$done/$total',
+              style: GoogleFonts.poppins(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                color: c,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 📊 ONE thin row under the search bar (same white block):
+  ///   ● 6 All  ● 0 Present  ● 0 Late  ● 6 Absent        [≡ Stream ▾] [🕐 Timings ▾]
+  Widget _buildSummaryCard({required bool isWeb}) {
+    const streamAccent = Color(0xFF0F8C8C);
+    final secs = loadedSections;
+
+    List<int> counts(List<dynamic> list) => [
+      list.where((s) => s['status'] == 'Present').length,
+      list
+          .where((s) => s['status'] == 'Partial' || s['status'] == 'Late')
+          .length,
+      list.where((s) => s['status'] == 'Absent').length,
+      list.length,
+    ];
+    List<dynamic> inSec(String sec) => sec == 'All'
+        ? combinedList.where((s) => secs.any((x) => _inStream(s, x))).toList()
+        : combinedList.where((s) => _inStream(s, sec)).toList();
+
+    final status = Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        _sumStatus('All', totalCount, navy, 'All'),
+        _sumStatus('Present', presentCount, success, 'Present'),
+        _sumStatus(
+          'Late',
+          partialCount,
+          const Color(0xFFC78B00),
+          'Partial/Late',
+        ),
+        _sumStatus('Absent', absentCount, error, 'Absent'),
+      ],
+    );
+
+    final cur = counts(inSec(selectedSection));
+    final streamMenu = secs.isEmpty
+        ? null
+        : PopupMenuButton<String>(
+            tooltip: 'Choose a stream',
+            color: Colors.white,
+            offset: const Offset(0, 38),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            onSelected: (v) => setState(() => selectedSection = v),
+            itemBuilder: (_) => [
+              for (final sec in ['All', ...secs])
+                () {
+                  final c = counts(inSec(sec));
+                  return _menuRow(
+                    sec,
+                    sec == 'All' ? 'All streams' : StreamNames.of(sec),
+                    c[0] + c[1],
+                    c[3],
+                    '${c[1]} late • ${c[2]} absent',
+                    selected: selectedSection == sec,
+                  );
+                }(),
+            ],
+            child: _menuButton(
+              icon: Icons.view_stream_rounded,
+              label: selectedSection == 'All'
+                  ? 'All streams'
+                  : StreamNames.of(selectedSection),
+              count: '${cur[0] + cur[1]}/${cur[3]}',
+              active: selectedSection != 'All',
+              accent: streamAccent,
+            ),
+          );
+
+    final timingMenu = batchSummary.isEmpty
+        ? null
+        : PopupMenuButton<int>(
+            tooltip: 'Attendance by timing',
+            color: Colors.white,
+            offset: const Offset(0, 38),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            onSelected: (i) =>
+                _openBatchSheet(Map<String, dynamic>.from(batchSummary[i])),
+            itemBuilder: (_) => [
+              for (int i = 0; i < batchSummary.length; i++)
+                () {
+                  final b = batchSummary[i];
+                  final c = Map<String, dynamic>.from(b['counts'] ?? {});
+                  final late = _n(c['late']) + _n(c['partial']);
+                  final other = _n(c['fromOther']) + _n(c['elsewhere']);
+                  final row = _menuRow(
+                    '$i',
+                    BatchSlots.shortOf(b['batch'], fallback: 'No timing'),
+                    _n(c['attended']),
+                    _n(c['total']),
+                    '$late late • ${_n(c['absent'])} absent${other > 0 ? ' • $other other timing' : ''}',
+                  );
+                  return PopupMenuItem<int>(
+                    value: i,
+                    height: 46,
+                    child: row.child,
+                  );
+                }(),
+            ],
+            child: _menuButton(
+              icon: Icons.schedule_rounded,
+              label: 'Timings',
+              count: '${batchSummary.length}',
+              active: false,
+              accent: navy,
+            ),
+          );
+
+    final menus = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (streamMenu != null) streamMenu,
+        if (streamMenu != null && timingMenu != null) const SizedBox(width: 8),
+        if (timingMenu != null) timingMenu,
+      ],
+    );
+
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.fromLTRB(isWeb ? 24 : 12, 0, isWeb ? 24 : 12, 12),
+      decoration: const BoxDecoration(
+        color: cardColor,
+        border: Border(bottom: BorderSide(color: borderColor)),
+      ),
+      child: LayoutBuilder(
+        builder: (context, c) {
+          if (c.maxWidth < 720) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [status, const SizedBox(height: 8), menus],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: status),
+              menus,
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildMetrics({required bool isWeb}) {
     return Padding(
       padding: EdgeInsets.fromLTRB(isWeb ? 24 : 14, 4, isWeb ? 24 : 14, 10),
@@ -1418,7 +1733,11 @@ class _AdimeStudentAttdance_screenState
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.view_stream_rounded, size: 13, color: accent),
+                  const Icon(
+                    Icons.view_stream_rounded,
+                    size: 13,
+                    color: accent,
+                  ),
                   const SizedBox(width: 4),
                   Text(
                     title,
@@ -2325,7 +2644,7 @@ class _AdimeStudentAttdance_screenState
               physics: const AlwaysScrollableScrollPhysics(
                 parent: BouncingScrollPhysics(),
               ),
-              padding: EdgeInsets.fromLTRB(horizontal, 2, horizontal, 24),
+              padding: EdgeInsets.fromLTRB(horizontal, 12, horizontal, 24),
               itemCount: filteredStudents.length,
               itemBuilder: (context, index) {
                 return _buildStudentTile(
@@ -2340,13 +2659,13 @@ class _AdimeStudentAttdance_screenState
             physics: const AlwaysScrollableScrollPhysics(
               parent: BouncingScrollPhysics(),
             ),
-            padding: EdgeInsets.fromLTRB(horizontal, 2, horizontal, 24),
+            padding: EdgeInsets.fromLTRB(horizontal, 12, horizontal, 24),
             itemCount: filteredStudents.length,
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: columns,
               crossAxisSpacing: 10,
               mainAxisSpacing: 10,
-              mainAxisExtent: 126,
+              mainAxisExtent: 110, // was 126 → less empty space per card
             ),
             itemBuilder: (context, index) {
               return _buildStudentTile(filteredStudents[index], compact: true);
@@ -2703,10 +3022,13 @@ class _AdimeStudentAttdance_screenState
                     children: [
                       _smallBadge(mode, modeColor),
                       // 🧩 stream badge (E1, E2 …) for online English students
-                      if (isOnline && StreamNames.of(student['section']).isNotEmpty) ...[
+                      if (isOnline &&
+                          StreamNames.of(student['section']).isNotEmpty) ...[
                         const SizedBox(width: 4),
                         _smallBadge(
-                          StreamNames.of(student['section']).replaceFirst('Stream ', ''),
+                          StreamNames.of(
+                            student['section'],
+                          ).replaceFirst('Stream ', ''),
                           const Color(0xFF0F8C8C),
                         ),
                       ],
