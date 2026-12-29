@@ -24,6 +24,7 @@ import 'package:lets_speake_manager/Api/stream_names.dart'; // 🧩 A → Stream
 import 'package:lets_speake_manager/Api/admin_live.dart';
 import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
 import 'package:lets_speake_manager/rtc/live_room.dart';
+import 'package:lets_speake_manager/screens/batch_roster_panel.dart'; // ⏰ who came / late / not joined
 
 const Color _text = Color(0xFF173A52);
 const Color _secondary = Color(0xFF6B8496);
@@ -291,7 +292,9 @@ class _AdminLiveClassesScreenState extends State<AdminLiveClassesScreen> with Wi
           ElevatedButton.icon(
             onPressed: () => Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => _ObserveClassScreen(room: r['name'].toString(), title: _title(r), color: c)),
+              MaterialPageRoute(
+                  builder: (_) => _ObserveClassScreen(
+                      room: r['name'].toString(), title: _title(r), color: c, info: Map<String, dynamic>.from(r))),
             ),
             style: ElevatedButton.styleFrom(
               backgroundColor: c,
@@ -315,7 +318,8 @@ class _ObserveClassScreen extends StatefulWidget {
   final String room;
   final String title;
   final Color color;
-  const _ObserveClassScreen({required this.room, required this.title, required this.color});
+  final Map<String, dynamic> info; // language / stage / section / mode / kind of the class
+  const _ObserveClassScreen({required this.room, required this.title, required this.color, this.info = const {}});
 
   @override
   State<_ObserveClassScreen> createState() => _ObserveClassScreenState();
@@ -824,6 +828,25 @@ class _ObserveClassScreenState extends State<_ObserveClassScreen> {
                     ]),
                     const SizedBox(height: 14),
                     _chatBox(),
+                    // ⏰ this timing: on time / late / not joined / other batch + 💬 message
+                    if (widget.info['kind'] == 'class' && '${widget.info['stage'] ?? ''}'.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      Row(children: [
+                        const Icon(Icons.fact_check_rounded, size: 18, color: _navy),
+                        const SizedBox(width: 6),
+                        Text('Attendance by timing',
+                            style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w800, color: _text)),
+                      ]),
+                      const SizedBox(height: 8),
+                      BatchRosterPanel(
+                        embedded: true,
+                        language: '${widget.info['language'] ?? 'English'}',
+                        stage: '${widget.info['stage']}',
+                        section: '${widget.info['section'] ?? ''}',
+                        mode: '${widget.info['mode'] ?? 'online'}',
+                        inClassNow: people.map((p) => p.userId).toSet(),
+                      ),
+                    ],
                     const SizedBox(height: 14),
                     _head('Trainer', trainers.length),
                     if (trainers.isEmpty)
