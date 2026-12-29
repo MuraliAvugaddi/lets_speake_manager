@@ -14,7 +14,9 @@ import 'package:lets_speake_manager/Api/stream_names.dart'; // 🧩 A → Stream
 /// Trainers / Students → Present / Absent → filter by English/Hindi, Online/Offline, Stage.
 /// Grouped stage-wise ("English · Stage 1"). A student with 2 stages shows in both groups.
 class AdminAssemblyReportScreen extends StatefulWidget {
-  const AdminAssemblyReportScreen({super.key});
+  /// true = shown inside the special class screen (no app bar of its own)
+  final bool embedded;
+  const AdminAssemblyReportScreen({super.key, this.embedded = false});
 
   @override
   State<AdminAssemblyReportScreen> createState() => _AdminAssemblyReportScreenState();
@@ -25,7 +27,7 @@ class _AdminAssemblyReportScreenState extends State<AdminAssemblyReportScreen> {
   static const Color secondaryText = Color(0xFF6B8496);
   static const Color borderColor = Color(0xFFD5E5EE);
   static const Color bg = Color(0xFFF5FAFD);
-  static const Color purple = Color(0xFF7B2FF7);
+  static const Color purple = Color(0xFF155A88); // navy — same as the trainer app
   static const Color green = Color(0xFF16A66A);
   static const Color red = Color(0xFFE45757);
   static const Color amber = Color(0xFFE09B1A);
@@ -191,7 +193,9 @@ class _AdminAssemblyReportScreenState extends State<AdminAssemblyReportScreen> {
 
     return Scaffold(
       backgroundColor: bg,
-      appBar: AppBar(
+      appBar: widget.embedded
+          ? null
+          : AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
         elevation: 0,
@@ -212,6 +216,30 @@ class _AdminAssemblyReportScreenState extends State<AdminAssemblyReportScreen> {
           constraints: const BoxConstraints(maxWidth: 900),
           child: Column(
             children: [
+              if (widget.embedded)
+                // inside the special class screen: title + refresh + copy in one slim row
+                Container(
+                  color: Colors.white,
+                  padding: const EdgeInsets.fromLTRB(14, 6, 4, 0),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text('Who came / who was absent',
+                            style: GoogleFonts.poppins(fontSize: 13.5, fontWeight: FontWeight.w700, color: textColor)),
+                      ),
+                      IconButton(
+                        tooltip: 'Copy this list',
+                        onPressed: loading ? null : () => _copyList(base),
+                        icon: const Icon(Icons.copy_rounded, size: 19),
+                      ),
+                      IconButton(
+                        tooltip: 'Refresh',
+                        onPressed: loading ? null : _load,
+                        icon: const Icon(Icons.refresh_rounded, size: 20),
+                      ),
+                    ],
+                  ),
+                ),
               _top(),
               Expanded(
                 child: loading
