@@ -350,7 +350,7 @@ class _AdminTeacherAttendanceScreenState
         mainAxisSize: MainAxisSize.min,
         children: [
           b(Icons.grid_view_rounded, false, 'Cards'),
-          b(Icons.table_rows_rounded, true, 'Table'),
+          b(Icons.view_week_rounded, true, 'Stage board'),
         ],
       ),
     );
@@ -1877,72 +1877,6 @@ class _AdminTeacherAttendanceScreenState
       ),
     );
 
-    final trainerTable = DataTable(
-      headingRowColor: MaterialStateProperty.all(softSurface),
-      headingRowHeight: 42,
-      dataRowMinHeight: 44,
-      dataRowMaxHeight: 52,
-      columnSpacing: 26,
-      columns: [
-        DataColumn(label: Text('#', style: head())),
-        DataColumn(label: Text('Language', style: head())),
-        DataColumn(label: Text('Stage', style: head())),
-        DataColumn(label: Text('Section', style: head())),
-        DataColumn(label: Text('Online / Offline', style: head())),
-        DataColumn(label: Text('Trainer', style: head())),
-        DataColumn(label: Text('Phone', style: head())),
-        DataColumn(label: Text('Today', style: head())),
-      ],
-      rows: [
-        for (int i = 0; i < rows.length; i++)
-          () {
-            final t = rows[i];
-            final mode = (t['mode'] ?? '').toString().toLowerCase();
-            final stage = _stageNo(t) == 99 ? '–' : 'Stage ${_stageNo(t)}';
-            final sec = (t['section'] ?? '').toString();
-            final status = (t['status'] ?? 'Absent').toString();
-            return DataRow(
-              cells: [
-                DataCell(Text('${i + 1}', style: cell())),
-                DataCell(
-                  Text(
-                    (t['language'] ?? '').toString().isEmpty
-                        ? '–'
-                        : t['language'].toString(),
-                    style: cell(),
-                  ),
-                ),
-                DataCell(
-                  Text(
-                    stage,
-                    style: cell().copyWith(fontWeight: FontWeight.w600),
-                  ),
-                ),
-                DataCell(
-                  Text(sec.isEmpty ? '–' : sec.toUpperCase(), style: cell()),
-                ),
-                DataCell(
-                  pill(
-                    mode == 'online' ? 'ONLINE' : 'OFFLINE',
-                    mode == 'online' ? blue : const Color(0xFF8B6A00),
-                  ),
-                ),
-                DataCell(
-                  Text(
-                    (t['teacherName'] ?? '').toString(),
-                    style: cell().copyWith(fontWeight: FontWeight.w600),
-                  ),
-                ),
-                DataCell(
-                  Text((t['teacherPhone'] ?? '').toString(), style: cell()),
-                ),
-                DataCell(pill(status.toUpperCase(), _statusColor(status))),
-              ],
-            );
-          }(),
-      ],
-    );
-
     final officeTable = DataTable(
       headingRowColor: MaterialStateProperty.all(softSurface),
       headingRowHeight: 42,
@@ -2000,19 +1934,17 @@ class _AdminTeacherAttendanceScreenState
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(horizontal, 2, horizontal, 24),
         children: [
-          card(
-            'Trainers — ${rows.length} (by language → stage → online/offline)',
-            Icons.school_rounded,
-            rows.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(
-                      'No trainers for these filters.',
-                      style: cell(),
-                    ),
-                  )
-                : trainerTable,
-          ),
+          if (rows.isEmpty)
+            card(
+              'Trainers',
+              Icons.school_rounded,
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text('No trainers for these filters.', style: cell()),
+              ),
+            )
+          else
+            ..._stageBoard(rows),
           card(
             'Admins & managers — ${_office.length}',
             Icons.admin_panel_settings_rounded,
@@ -2024,6 +1956,212 @@ class _AdminTeacherAttendanceScreenState
                 : officeTable,
           ),
         ],
+      ),
+    );
+  }
+
+  // ═══════════════ 🧭 STAGE BOARD ═══════════════
+  //  English ▸ Stage 1 ▸ [Offline] [E1] [E2] [E3] [E4] [E5]  → who teaches + present / absent
+  //  Hindi   ▸ Stage 1 ▸ [Online]
+  static const Color offlineColor = Color(0xFF8B6A00);
+
+  /// "A" → "E1", "B" → "E2" …   offline → "Offline"   Hindi / no section → "Online"
+  String _streamOf(Map<String, dynamic> t) {
+    if ((t['mode'] ?? '').toString() != 'online') return 'Offline';
+    final sec = (t['section'] ?? '').toString().trim().toUpperCase();
+    if (sec.length == 1 && sec.codeUnitAt(0) >= 65 && sec.codeUnitAt(0) <= 90) {
+      return 'E${sec.codeUnitAt(0) - 64}';
+    }
+    return 'Online';
+  }
+
+  /// Offline first, then E1 … E5, then plain Online
+  int _streamOrder(Map<String, dynamic> t) {
+    final s = _streamOf(t);
+    if (s == 'Offline') return 0;
+    if (s.startsWith('E')) return int.tryParse(s.substring(1)) ?? 50;
+    return 60;
+  }
+
+  /// first check-in time of the day (morning or afternoon shift)
+  String? _joinedAt(Map<String, dynamic> t) {
+    for (final k in ['morning', 'afternoon']) {
+      final s = t[k];
+      if (s is Map && s['joinedAt'] != null) return _fmtTime(s['joinedAt']);
+    }
+    return null;
+  }
+
+  bool _isIn(String status) => status == 'Present' || status == 'Late' || status == 'Partial';
+
+  List<Widget> _stageBoard(List<Map<String, dynamic>> rows) {
+    final out = <Widget>[];
+    final langs = <String>{for (final t in rows) (t['language'] ?? '').toString()}.toList()
+      ..sort((a, b) {
+        int o(String l) => l == 'English' ? 0 : (l == 'Hindi' ? 1 : 2);
+        return o(a).compareTo(o(b));
+      });
+    for (final lang in langs) {
+      final ofLang = rows.where((t) => (t['language'] ?? '').toString() == lang).toList();
+      final present = ofLang.where((t) => _isIn((t['status'] ?? '').toString())).length;
+      out.add(_langHeader(lang.isEmpty ? 'Other' : lang, ofLang.length, present));
+      final stages = <int>{for (final t in ofLang) _stageNo(t)}.toList()..sort();
+      for (final st in stages) {
+        final list = ofLang.where((t) => _stageNo(t) == st).toList()
+          ..sort((a, b) {
+            final o = _streamOrder(a).compareTo(_streamOrder(b));
+            return o != 0 ? o : (a['teacherName'] ?? '').toString().compareTo((b['teacherName'] ?? '').toString());
+          });
+        out.add(_stageRow(st, list));
+      }
+      out.add(const SizedBox(height: 8));
+    }
+    return out;
+  }
+
+  Widget _langHeader(String lang, int total, int present) => Padding(
+        padding: const EdgeInsets.fromLTRB(2, 6, 2, 10),
+        child: Row(children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(colors: [deepNavy, navy]),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.translate_rounded, size: 16, color: Colors.white),
+              const SizedBox(width: 6),
+              Text(lang, style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white)),
+            ]),
+          ),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(
+              '$total trainers  •  $present in  •  ${total - present} not in',
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.poppins(fontSize: 12.5, fontWeight: FontWeight.w600, color: secondaryText),
+            ),
+          ),
+        ]),
+      );
+
+  Widget _stageRow(int stage, List<Map<String, dynamic>> list) {
+    final present = list.where((t) => _isIn((t['status'] ?? '').toString())).length;
+    final allIn = present == list.length;
+    final label = Container(
+      width: 112,
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
+      decoration: BoxDecoration(
+        color: softSurface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(stage == 99 ? 'No stage' : 'Stage $stage',
+            style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w800, color: deepNavy)),
+        Text('${list.length} trainer${list.length == 1 ? '' : 's'}',
+            style: GoogleFonts.poppins(fontSize: 11, color: secondaryText, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 6),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: (allIn ? success : (present == 0 ? error : const Color(0xFFC78B00))).withOpacity(.12),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Text('$present / ${list.length} in',
+              style: GoogleFonts.poppins(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  color: allIn ? success : (present == 0 ? error : const Color(0xFFC78B00)))),
+        ),
+      ]),
+    );
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: cardColor,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: borderColor),
+      ),
+      child: LayoutBuilder(builder: (context, c) {
+        final tiles = Wrap(spacing: 8, runSpacing: 8, children: [for (final t in list) _streamTile(t)]);
+        if (c.maxWidth < 520) {
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(width: double.infinity, child: label),
+            const SizedBox(height: 8),
+            tiles,
+          ]);
+        }
+        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          label,
+          const SizedBox(width: 10),
+          Expanded(child: tiles),
+        ]);
+      }),
+    );
+  }
+
+  Widget _streamTile(Map<String, dynamic> t) {
+    final stream = _streamOf(t);
+    final status = (t['status'] ?? 'Absent').toString();
+    final sColor = _statusColor(status);
+    final streamColor = stream == 'Offline' ? offlineColor : blue;
+    final phone = (t['teacherPhone'] ?? '').toString();
+    final hasPhone = phone.replaceAll(RegExp(r'[^0-9]'), '').length >= 10;
+    final joined = _joinedAt(t);
+    return Container(
+      width: 196,
+      decoration: BoxDecoration(
+        color: sColor.withOpacity(.05),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: sColor.withOpacity(.30)),
+      ),
+      child: IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Container(
+            width: 5,
+            decoration: BoxDecoration(
+              color: sColor,
+              borderRadius: const BorderRadius.horizontal(left: Radius.circular(12)),
+            ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(9, 8, 9, 8),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(color: streamColor, borderRadius: BorderRadius.circular(6)),
+                    child: Text(stream == 'Offline' || stream == 'Online' ? stream.toUpperCase() : 'STREAM $stream',
+                        style: GoogleFonts.poppins(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white)),
+                  ),
+                  const Spacer(),
+                  Text(status.toUpperCase(),
+                      style: GoogleFonts.poppins(fontSize: 10, fontWeight: FontWeight.w800, color: sColor)),
+                ]),
+                const SizedBox(height: 6),
+                Text((t['teacherName'] ?? '').toString(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.poppins(fontSize: 13.5, fontWeight: FontWeight.w700, color: textColor)),
+                const SizedBox(height: 2),
+                Row(children: [
+                  Icon(joined != null ? Icons.login_rounded : Icons.schedule_rounded, size: 12, color: secondaryText),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(joined != null ? 'In at $joined' : 'Not checked in',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.poppins(fontSize: 11, color: secondaryText)),
+                  ),
+                  if (hasPhone) _callIcon(phone),
+                ]),
+              ]),
+            ),
+          ),
+        ]),
       ),
     );
   }
