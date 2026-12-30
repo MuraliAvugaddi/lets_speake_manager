@@ -7,10 +7,12 @@
 //   (R) Ravi        ✕ Not joined                     [💬]
 //   (S) Sita        ⏰ Late • joined 5:41 AM  ● in class [💬]
 //
+// Each student row has 3 ways to reach them (admin / manager):
+//   📞 Call  •  🟢 WhatsApp (message typed for you)  •  💬 in-app chat
 // 💬 opens the student's chat as a sheet ON TOP of the class — the class
 //    keeps running underneath, no need to leave the screen.
 // Data: GET /admin/batch-summary (same as the attendance screen), every 45 s.
-// Phone numbers are never shown here.
+// (The server never sends phone numbers to trainers — only admins see them.)
 // =========================================================================
 import 'dart:async';
 import 'dart:convert';
@@ -22,6 +24,7 @@ import 'package:lets_speake_manager/Api/ApiendPoints.dart';
 import 'package:lets_speake_manager/Api/api_headers.dart';
 import 'package:lets_speake_manager/Api/batch_slots.dart';
 import 'package:lets_speake_manager/screens/chat/stage_chat.dart';
+import 'package:url_launcher/url_launcher.dart'; // 📞 call • 🟢 WhatsApp
 
 class BatchRosterPanel extends StatefulWidget {
   final String language; // English / Hindi
@@ -30,7 +33,8 @@ class BatchRosterPanel extends StatefulWidget {
   final String mode; // online / offline
   final ChatSide chatSide; // staff (admin app)
   final Set<String> inClassNow; // user ids in the live room right now
-  final bool embedded; // true = inside another scrolling page (admin Watch Live)
+  final bool
+  embedded; // true = inside another scrolling page (admin Watch Live)
 
   const BatchRosterPanel({
     super.key,
@@ -58,6 +62,7 @@ class _BatchRosterPanelState extends State<BatchRosterPanel> {
   static const Color purple = Color(0xFF7A5AF8);
   static const Color border = Color(0xFFDCE7F0);
   static const Color muted = Color(0xFF6B8193);
+  static const Color whatsapp = Color(0xFF25D366);
 
   List<Map<String, dynamic>> _batches = [];
   bool _loading = true;
@@ -72,7 +77,10 @@ class _BatchRosterPanelState extends State<BatchRosterPanel> {
   void initState() {
     super.initState();
     _load();
-    _timer = Timer.periodic(const Duration(seconds: 45), (_) => _load(quiet: true));
+    _timer = Timer.periodic(
+      const Duration(seconds: 45),
+      (_) => _load(quiet: true),
+    );
   }
 
   @override
@@ -93,15 +101,22 @@ class _BatchRosterPanelState extends State<BatchRosterPanel> {
         'language': widget.language,
         'stage': _stageKey,
         'mode': widget.mode.isEmpty ? 'all' : widget.mode,
-        if (widget.section.trim().isNotEmpty && widget.section.toLowerCase() != 'club') 'section': widget.section,
+        if (widget.section.trim().isNotEmpty &&
+            widget.section.toLowerCase() != 'club')
+          'section': widget.section,
         '_t': '${DateTime.now().millisecondsSinceEpoch}',
       };
       final res = await http
-          .get(Uri.parse('${ApiEndpoints.baseUrl}/admin/batch-summary?${Uri(queryParameters: q).query}'),
-              headers: ApiHeaders.auth())
+          .get(
+            Uri.parse(
+              '${ApiEndpoints.baseUrl}/admin/batch-summary?${Uri(queryParameters: q).query}',
+            ),
+            headers: ApiHeaders.auth(),
+          )
           .timeout(const Duration(seconds: 15));
       if (!mounted) return;
-      if (res.statusCode != 200) throw 'Could not load attendance (${res.statusCode})';
+      if (res.statusCode != 200)
+        throw 'Could not load attendance (${res.statusCode})';
       final d = jsonDecode(res.body);
       final list = ((d is Map ? d['batches'] : null) as List? ?? const [])
           .whereType<Map>()
@@ -115,7 +130,8 @@ class _BatchRosterPanelState extends State<BatchRosterPanel> {
         _batches = list;
         _loading = false;
         _error = '';
-        if (!_userPicked || !_batches.any((b) => '${b['batch'] ?? ''}' == _batch)) {
+        if (!_userPicked ||
+            !_batches.any((b) => '${b['batch'] ?? ''}' == _batch)) {
           _batch = _pickNow(list);
         }
       });
@@ -160,7 +176,10 @@ class _BatchRosterPanelState extends State<BatchRosterPanel> {
   }
 
   List<Map<String, dynamic>> _listOf(Map<String, dynamic> b, String key) =>
-      ((b[key] as List?) ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      ((b[key] as List?) ?? const [])
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
 
   String _clock(dynamic iso) {
     final t = DateTime.tryParse('${iso ?? ''}')?.toLocal();
@@ -208,9 +227,74 @@ class _BatchRosterPanelState extends State<BatchRosterPanel> {
       if (!mounted) return;
       setState(() => _opening = '');
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$e'), backgroundColor: red, behavior: SnackBarBehavior.floating),
+        SnackBar(
+          content: Text('$e'),
+          backgroundColor: red,
+          behavior: SnackBarBehavior.floating,
+        ),
       );
     }
+  }
+
+  // -----------------------------------------------------------------------
+  // 📞 call  •  🟢 WhatsApp
+  // -----------------------------------------------------------------------
+  /// digits with country code: "9876543210" → "919876543210" (abroad: their own code)
+  String _intl(Map<String, dynamic> p) {
+    var d = '${p['phone'] ?? ''}'.replaceAll(RegExp(r'[^0-9]'), '');
+    if (d.length < 10) return '';
+    final cc = '${p['countryCode'] ?? '91'}'.replaceAll(RegExp(r'[^0-9]'), '');
+    if (d.length == 10) d = '${cc.isEmpty ? '91' : cc}$d';
+    return d;
+  }
+
+  /// "+91 98765 43210" for the row
+  String _pretty(Map<String, dynamic> p) {
+    final d = _intl(p);
+    if (d.isEmpty) return '';
+    final local = d.substring(d.length - 10);
+    final cc = d.substring(0, d.length - 10);
+    return '+$cc ${local.substring(0, 5)} ${local.substring(5)}';
+  }
+
+  Future<void> _open(Uri uri, String fail) async {
+    try {
+      final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (ok) return;
+    } catch (_) {}
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(fail),
+        backgroundColor: red,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  void _call(Map<String, dynamic> p) {
+    final d = _intl(p);
+    if (d.isNotEmpty)
+      _open(
+        Uri(scheme: 'tel', path: '+$d'),
+        'Could not open the phone app. Number: ${_pretty(p)}',
+      );
+  }
+
+  void _whatsApp(Map<String, dynamic> p, String kind) {
+    final d = _intl(p);
+    if (d.isEmpty) return;
+    final first = '${p['name'] ?? ''}'.trim().split(' ').first;
+    final cls = '${widget.language} ${_stageKey.replaceAll('stage', 'Stage ')}';
+    final text = kind == 'absent'
+        ? 'Hi $first, this is Let\'s Speak with Surendra. You have not joined today\'s $cls class. Is everything okay? Please join now 🙂'
+        : kind == 'late'
+        ? 'Hi $first, this is Let\'s Speak with Surendra. You joined today\'s $cls class late. Please try to join on time from tomorrow 🙂'
+        : 'Hi $first, this is Let\'s Speak with Surendra about your $cls class.';
+    _open(
+      Uri.parse('https://wa.me/$d?text=${Uri.encodeComponent(text)}'),
+      'Could not open WhatsApp',
+    );
   }
 
   // -----------------------------------------------------------------------
@@ -223,68 +307,104 @@ class _BatchRosterPanelState extends State<BatchRosterPanel> {
       );
     }
     if (_error.isNotEmpty) {
-      return _center(Icons.wifi_off_rounded, 'Could not load attendance', _error, retry: true);
+      return _center(
+        Icons.wifi_off_rounded,
+        'Could not load attendance',
+        _error,
+        retry: true,
+      );
     }
     if (_batches.isEmpty) {
-      return _center(Icons.schedule_rounded, 'No students with a timing', 'Students of this class will show here.');
+      return _center(
+        Icons.schedule_rounded,
+        'No students with a timing',
+        'Students of this class will show here.',
+      );
     }
 
-    final b = _batches.firstWhere((x) => '${x['batch'] ?? ''}' == (_batch ?? ''), orElse: () => _batches.first);
+    final b = _batches.firstWhere(
+      (x) => '${x['batch'] ?? ''}' == (_batch ?? ''),
+      orElse: () => _batches.first,
+    );
     final present = _listOf(b, 'present');
     final late = [..._listOf(b, 'late'), ..._listOf(b, 'partial')];
     final absent = _listOf(b, 'absent');
     final other = [..._listOf(b, 'fromOther'), ..._listOf(b, 'elsewhere')];
-    final fromOtherIds = _listOf(b, 'fromOther').map((e) => '${e['userId']}').toSet();
+    final fromOtherIds = _listOf(
+      b,
+      'fromOther',
+    ).map((e) => '${e['userId']}').toSet();
 
     // rows: (person, kind)
     final rows = <(Map<String, dynamic>, String)>[
-      if (_filter == 'all' || _filter == 'absent') ...absent.map((p) => (p, 'absent')),
-      if (_filter == 'all' || _filter == 'late') ...late.map((p) => (p, 'late')),
-      if (_filter == 'all' || _filter == 'present') ...present.map((p) => (p, 'present')),
+      if (_filter == 'all' || _filter == 'absent')
+        ...absent.map((p) => (p, 'absent')),
+      if (_filter == 'all' || _filter == 'late')
+        ...late.map((p) => (p, 'late')),
+      if (_filter == 'all' || _filter == 'present')
+        ...present.map((p) => (p, 'present')),
       if (_filter == 'all' || _filter == 'other')
-        ...other.map((p) => (p, fromOtherIds.contains('${p['userId']}') ? 'from' : 'elsewhere')),
+        ...other.map(
+          (p) => (
+            p,
+            fromOtherIds.contains('${p['userId']}') ? 'from' : 'elsewhere',
+          ),
+        ),
     ];
 
     final children = <Widget>[
-          _timingChips(),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: border),
+      _timingChips(),
+      const SizedBox(height: 10),
+      Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: border),
+        ),
+        child: Row(
+          children: [
+            _count(
+              'all',
+              'All',
+              _n(b['counts']?['total']) + _listOf(b, 'fromOther').length,
+              navy,
             ),
-            child: Row(
-              children: [
-                _count('all', 'All', _n(b['counts']?['total']) + _listOf(b, 'fromOther').length, navy),
-                _count('absent', 'Not joined', absent.length, red),
-                _count('late', 'Late', late.length, amber),
-                _count('present', 'On time', present.length, green),
-                _count('other', 'Other batch', other.length, purple),
-              ],
+            _count('absent', 'Not joined', absent.length, red),
+            _count('late', 'Late', late.length, amber),
+            _count('present', 'On time', present.length, green),
+            _count('other', 'Other batch', other.length, purple),
+          ],
+        ),
+      ),
+      const SizedBox(height: 10),
+      if (rows.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 30),
+          child: Center(
+            child: Text(
+              'Nobody here',
+              style: GoogleFonts.poppins(color: muted, fontSize: 12),
             ),
           ),
-          const SizedBox(height: 10),
-          if (rows.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 30),
-              child: Center(
-                child: Text('Nobody here', style: GoogleFonts.poppins(color: muted, fontSize: 12)),
-              ),
-            )
-          else
-            ...rows.map((r) => _row(r.$1, r.$2)),
+        )
+      else
+        ...rows.map((r) => _row(r.$1, r.$2)),
     ];
 
     if (widget.embedded) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      );
     }
     return RefreshIndicator(
       color: teal,
       onRefresh: () => _load(),
       child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
         padding: const EdgeInsets.fromLTRB(14, 2, 14, 16),
         children: children,
       ),
@@ -324,7 +444,10 @@ class _BatchRosterPanelState extends State<BatchRosterPanel> {
                     Container(
                       width: 7,
                       height: 7,
-                      decoration: const BoxDecoration(color: Color(0xFFFF5A5A), shape: BoxShape.circle),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFFF5A5A),
+                        shape: BoxShape.circle,
+                      ),
                     ),
                     const SizedBox(width: 5),
                   ],
@@ -348,14 +471,24 @@ class _BatchRosterPanelState extends State<BatchRosterPanel> {
                   if (now) ...[
                     const SizedBox(width: 6),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1,
+                      ),
                       decoration: BoxDecoration(
-                        color: sel ? Colors.white.withOpacity(.2) : red.withOpacity(.1),
+                        color: sel
+                            ? Colors.white.withOpacity(.2)
+                            : red.withOpacity(.1),
                         borderRadius: BorderRadius.circular(6),
                       ),
-                      child: Text('NOW',
-                          style: GoogleFonts.poppins(
-                              color: sel ? Colors.white : red, fontSize: 8.5, fontWeight: FontWeight.w800)),
+                      child: Text(
+                        'NOW',
+                        style: GoogleFonts.poppins(
+                          color: sel ? Colors.white : red,
+                          fontSize: 8.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                     ),
                   ],
                 ],
@@ -371,7 +504,8 @@ class _BatchRosterPanelState extends State<BatchRosterPanel> {
     final sel = _filter == key;
     return Expanded(
       child: GestureDetector(
-        onTap: () => setState(() => _filter = sel && key != 'all' ? 'all' : key),
+        onTap: () =>
+            setState(() => _filter = sel && key != 'all' ? 'all' : key),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
           margin: const EdgeInsets.symmetric(horizontal: 2),
@@ -382,14 +516,25 @@ class _BatchRosterPanelState extends State<BatchRosterPanel> {
           ),
           child: Column(
             children: [
-              Text('$n',
-                  style: GoogleFonts.poppins(
-                      color: sel ? Colors.white : c, fontSize: 15, fontWeight: FontWeight.w800, height: 1.1)),
-              Text(label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.poppins(
-                      color: sel ? Colors.white.withOpacity(.9) : muted, fontSize: 8.5, fontWeight: FontWeight.w600)),
+              Text(
+                '$n',
+                style: GoogleFonts.poppins(
+                  color: sel ? Colors.white : c,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  height: 1.1,
+                ),
+              ),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.poppins(
+                  color: sel ? Colors.white.withOpacity(.9) : muted,
+                  fontSize: 8.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ],
           ),
         ),
@@ -402,6 +547,8 @@ class _BatchRosterPanelState extends State<BatchRosterPanel> {
     final id = '${p['userId'] ?? ''}';
     final inClass = widget.inClassNow.contains(id);
     final joined = _clock(p['joinedAt']);
+    final phone = _pretty(p);
+    final hasPhone = phone.isNotEmpty;
     late final Color c;
     late final String status;
     String sub = '';
@@ -423,7 +570,8 @@ class _BatchRosterPanelState extends State<BatchRosterPanel> {
       case 'from':
         c = purple;
         status = 'From other batch';
-        sub = 'own: ${BatchSlots.shortOf(p['ownBatch'], fallback: 'no timing')}';
+        sub =
+            'own: ${BatchSlots.shortOf(p['ownBatch'], fallback: 'no timing')}';
         break;
       default:
         c = blue;
@@ -432,12 +580,13 @@ class _BatchRosterPanelState extends State<BatchRosterPanel> {
     }
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 7),
-      padding: const EdgeInsets.fromLTRB(10, 9, 6, 9),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: border),
+        // (a rounded box needs one border colour for all sides — status colour, light)
+        border: Border.all(color: c.withOpacity(.28)),
       ),
       child: Row(
         children: [
@@ -448,9 +597,18 @@ class _BatchRosterPanelState extends State<BatchRosterPanel> {
                 width: 36,
                 height: 36,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(color: c.withOpacity(.12), shape: BoxShape.circle),
-                child: Text(name.isEmpty ? 'S' : name[0].toUpperCase(),
-                    style: GoogleFonts.poppins(color: c, fontSize: 14, fontWeight: FontWeight.w800)),
+                decoration: BoxDecoration(
+                  color: c.withOpacity(.12),
+                  shape: BoxShape.circle,
+                ),
+                child: Text(
+                  name.isEmpty ? 'S' : name[0].toUpperCase(),
+                  style: GoogleFonts.poppins(
+                    color: c,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
               ),
               if (inClass) // 🟢 in the live class right now
                 Positioned(
@@ -473,80 +631,177 @@ class _BatchRosterPanelState extends State<BatchRosterPanel> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.poppins(color: deepNavy, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.poppins(
+                    color: deepNavy,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 const SizedBox(height: 2),
                 Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                      decoration: BoxDecoration(color: c.withOpacity(.10), borderRadius: BorderRadius.circular(6)),
-                      child: Text(status,
-                          style: GoogleFonts.poppins(color: c, fontSize: 9.5, fontWeight: FontWeight.w700)),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.withOpacity(.10),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        status,
+                        style: GoogleFonts.poppins(
+                          color: c,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
                     if (sub.isNotEmpty || inClass) ...[
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
-                          [if (sub.isNotEmpty) sub, if (inClass) 'in class now'].join(' • '),
+                          [
+                            if (sub.isNotEmpty) sub,
+                            if (inClass) 'in class now',
+                          ].join(' • '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.poppins(color: muted, fontSize: 10),
+                          style: GoogleFonts.poppins(
+                            color: muted,
+                            fontSize: 10,
+                          ),
                         ),
                       ),
                     ],
                   ],
                 ),
+                if (hasPhone) ...[
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.phone_iphone_rounded,
+                        size: 12,
+                        color: muted,
+                      ),
+                      const SizedBox(width: 3),
+                      Flexible(
+                        child: SelectableText(
+                          phone,
+                          maxLines: 1,
+                          style: GoogleFonts.poppins(
+                            color: muted,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
-          // 💬 message this student (opens over the class)
-          SizedBox(
-            width: 40,
-            height: 40,
-            child: _opening == id
-                ? const Padding(
-                    padding: EdgeInsets.all(11),
-                    child: CircularProgressIndicator(strokeWidth: 2, color: navy),
-                  )
-                : IconButton(
-                    tooltip: 'Message $name',
-                    onPressed: () => _message(p, kind == 'absent'),
-                    icon: Icon(
-                      kind == 'absent' ? Icons.mark_chat_unread_rounded : Icons.chat_bubble_outline_rounded,
-                      color: kind == 'absent' ? red : navy,
-                      size: 20,
-                    ),
+          // 📞 call • 🟢 WhatsApp • 💬 in-app chat
+          if (hasPhone) ...[
+            _action(Icons.call_rounded, green, 'Call $name', () => _call(p)),
+            const SizedBox(width: 6),
+            _action(
+              Icons.chat_rounded,
+              whatsapp,
+              'WhatsApp $name',
+              () => _whatsApp(p, kind),
+            ),
+            const SizedBox(width: 6),
+          ],
+          _opening == id
+              ? Container(
+                  width: 36,
+                  height: 36,
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(
+                    color: navy.withOpacity(.10),
+                    shape: BoxShape.circle,
                   ),
-          ),
+                  child: const CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: navy,
+                  ),
+                )
+              : _action(
+                  kind == 'absent'
+                      ? Icons.mark_chat_unread_rounded
+                      : Icons.chat_bubble_outline_rounded,
+                  kind == 'absent' ? red : navy,
+                  'Message $name in the app',
+                  () => _message(p, kind == 'absent'),
+                ),
         ],
       ),
     );
   }
 
-  Widget _center(IconData icon, String title, String sub, {bool retry = false}) => Padding(
-        padding: EdgeInsets.fromLTRB(20, widget.embedded ? 16 : 50, 20, 20),
-        child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 40, color: navy.withOpacity(.45)),
-          const SizedBox(height: 10),
-          Text(title,
-              textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(color: deepNavy, fontSize: 14, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 4),
-          Text(sub, textAlign: TextAlign.center, style: GoogleFonts.poppins(color: muted, fontSize: 11.5)),
-          if (retry)
-            Center(
-              child: TextButton.icon(
-                onPressed: () => _load(),
-                icon: const Icon(Icons.refresh_rounded),
-                label: const Text('Try again'),
-              ),
+  /// round tinted action button (call / WhatsApp / chat)
+  Widget _action(IconData icon, Color color, String tip, VoidCallback onTap) =>
+      Tooltip(
+        message: tip,
+        child: Material(
+          color: color.withOpacity(.12),
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox(
+              width: 36,
+              height: 36,
+              child: Icon(icon, size: 19, color: color),
             ),
-        ],
-      ),
+          ),
+        ),
       );
+
+  Widget _center(
+    IconData icon,
+    String title,
+    String sub, {
+    bool retry = false,
+  }) => Padding(
+    padding: EdgeInsets.fromLTRB(20, widget.embedded ? 16 : 50, 20, 20),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 40, color: navy.withOpacity(.45)),
+        const SizedBox(height: 10),
+        Text(
+          title,
+          textAlign: TextAlign.center,
+          style: GoogleFonts.poppins(
+            color: deepNavy,
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          sub,
+          textAlign: TextAlign.center,
+          style: GoogleFonts.poppins(color: muted, fontSize: 11.5),
+        ),
+        if (retry)
+          Center(
+            child: TextButton.icon(
+              onPressed: () => _load(),
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Try again'),
+            ),
+          ),
+      ],
+    ),
+  );
 }
