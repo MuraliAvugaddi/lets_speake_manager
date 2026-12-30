@@ -2887,285 +2887,776 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   }
 
   // ---------------------------------------------------------------------
-  // 📊 COUNTS SHEET — stage × language, sections. Tap a number to filter.
+  // 📊 COUNTS SHEET
+  //   [Online | Offline]  [All | English | Hindi]  [All timings | 5:30–7:00 AM | …]
+  //   Stage wise • Stage × Stream (online) • Stage × Timing
+  //   Tap any number → the student list opens with that filter.
   // ---------------------------------------------------------------------
   void _openBreakdownSheet(String mode) {
-    final isOnline = mode == 'online';
-    final all = adminController.usersList
-        .where((u) => u['mode']?.toString().toLowerCase() == mode)
+    String sheetMode = mode; // online | offline
+    String sheetLang = 'all'; // all | english | hindi
+    String? sheetTime; // null = every timing • '' = timing not set • label
+
+    // timing of ONE stage (per-stage timing first, old single batchTime as fallback)
+    String timeOf(dynamic u, String lang, int st) {
+      final times = u[lang == 'hindi' ? 'hindiBatch' : 'englishBatch'];
+      final l = BatchSlots.labelOf(times is Map ? times['stage$st'] : null);
+      return l.isNotEmpty ? l : BatchSlots.labelOf(u['batchTime']);
+    }
+
+    bool matches(dynamic u, String lang, int st, String? time) {
+      if (!_hasStage(u, lang, st)) return false;
+      if (time == null) return true;
+      if (st > 0) return timeOf(u, lang, st) == time;
+      for (int k = 1; k <= 7; k++) {
+        if (_hasStage(u, lang, k) && timeOf(u, lang, k) == time) return true;
+      }
+      return false;
+    }
+
+    List<dynamic> all(String m) => adminController.usersList
+        .where((u) => u['mode']?.toString().toLowerCase() == m)
         .toList();
-    final ready = all.where(_hasUserBeenGrantedAccess).toList();
+    List<dynamic> ready(String m) =>
+        all(m).where(_hasUserBeenGrantedAccess).toList();
 
-    int count(String lang, int stage, {String? section}) => ready.where((u) {
-      final ok = lang == 'all'
-          ? (_hasStage(u, 'english', stage) || _hasStage(u, 'hindi', stage))
-          : _hasStage(u, lang, stage);
-      return ok && (section == null || _sectionOf(u) == section);
-    }).length;
+    /// students of [m] ready for class, in [lang] (default: sheet language),
+    /// [st] (0 = any stage), [sec] (stream), [time] (default: sheet timing)
+    int count(
+      String m, {
+      String? lang,
+      int st = 0,
+      String? sec,
+      String? time,
+      bool anyTime = false,
+    }) {
+      final l = lang ?? sheetLang;
+      final langs = l == 'all' ? const ['english', 'hindi'] : [l];
+      final t = anyTime ? null : (time ?? sheetTime);
+      return ready(m)
+          .where(
+            (u) =>
+                (sec == null || _sectionOf(u) == sec) &&
+                langs.any((x) => matches(u, x, st, t)),
+          )
+          .length;
+    }
 
-    void pick({String? lang, int? stage, String? section}) {
+    void pick({
+      String? lang,
+      int st = 0,
+      String? sec,
+      String? time,
+      bool anyTime = false,
+    }) {
+      final l = lang ?? sheetLang;
+      final t = anyTime ? null : (time ?? sheetTime);
       Get.back();
+      final idx = sheetMode == 'online' ? 0 : 1;
+      if (mainChannelTabController.index != idx)
+        mainChannelTabController.animateTo(idx);
       setState(() {
         selectedStatusFilter = 0;
-        _filters[mode] = _StudentFilter(
-          langs: lang == null ? null : {lang},
-          stages: stage == null ? null : {stage},
-          sections: section == null ? null : {section},
+        _filters[sheetMode] = _StudentFilter(
+          langs: l == 'all' ? null : {l},
+          stages: st == 0 ? null : {st},
+          sections: sec == null ? null : {sec},
+          batches: t == null ? null : {t},
         );
       });
     }
 
-    Widget cell(
-      String text, {
-      VoidCallback? onTap,
-      bool bold = false,
-      Color? color,
-      int flex = 2,
-    }) => Expanded(
-      flex: flex,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Text(
-            text,
-            textAlign: flex == 3 ? TextAlign.left : TextAlign.center,
-            style: GoogleFonts.poppins(
-              color: color ?? textColor,
-              fontSize: 12.5,
-              fontWeight: bold ? FontWeight.w800 : FontWeight.w600,
-            ),
-          ),
-        ),
-      ),
-    );
-
-    Widget header(List<String> cols) => Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: BoxDecoration(
-        color: softSurface,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        children: [
-          for (int i = 0; i < cols.length; i++)
-            Expanded(
-              flex: i == 0 ? 3 : 2,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 9),
-                child: Text(
-                  cols[i],
-                  textAlign: i == 0 ? TextAlign.left : TextAlign.center,
-                  style: GoogleFonts.poppins(
-                    color: secondaryText,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-
-    Widget row(List<Widget> cells, {bool total = false}) => Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: BoxDecoration(
-        color: total ? accentPurple.withOpacity(.06) : null,
-        border: const Border(bottom: BorderSide(color: borderColor)),
-      ),
-      child: Row(children: cells),
-    );
-
-    Widget title(String t, IconData icon) => Padding(
-      padding: const EdgeInsets.only(top: 18, bottom: 8),
-      child: Row(
-        children: [
-          Icon(icon, size: 17, color: accentPurple),
-          const SizedBox(width: 6),
-          Text(
-            t,
-            style: GoogleFonts.poppins(
-              color: textColor,
-              fontSize: 13.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
+    const offlineText = Color(0xFFB7791F);
 
     Get.bottomSheet(
-      Container(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(context).size.height * .88,
-        ),
-        padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
-        decoration: BoxDecoration(
-          color: cardColor,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 42,
-                  height: 4,
+      StatefulBuilder(
+        builder: (context, setSheet) {
+          final isOnline = sheetMode == 'online';
+          final modeColor = isOnline ? accentBlue : offlineText;
+          final allM = all(sheetMode);
+          final readyM = ready(sheetMode);
+          final shown = count(sheetMode); // with language + timing
+          final timings = <String?>[
+            null,
+            ...BatchSlots.all.map((b) => b.label),
+            '',
+          ];
+
+          // ---------- small building blocks ----------
+          Widget section(String t, IconData icon, {String? hint}) => Padding(
+            padding: const EdgeInsets.only(top: 20, bottom: 8),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
-                    color: borderColor,
-                    borderRadius: BorderRadius.circular(4),
+                    color: accentPurple.withOpacity(.08),
+                    borderRadius: BorderRadius.circular(9),
                   ),
+                  child: Icon(icon, size: 16, color: accentPurple),
                 ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Icon(
-                    isOnline ? Icons.wifi_rounded : Icons.location_on_rounded,
-                    color: isOnline ? accentBlue : accentOrange,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '${isOnline ? 'Online' : 'Offline'} students — counts',
-                      style: GoogleFonts.poppins(
-                        color: textColor,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => Get.back(),
-                    icon: const Icon(Icons.close_rounded, color: secondaryText),
-                  ),
-                ],
-              ),
-              Text(
-                'Tap any number to see those students.',
-                style: GoogleFonts.poppins(color: secondaryText, fontSize: 11),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: _summaryItem(
-                      Icons.groups_rounded,
-                      'Total',
-                      all.length,
-                      accentPurple,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _summaryItem(
-                      Icons.verified_rounded,
-                      'Access ready',
-                      ready.length,
-                      successGreen,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _summaryItem(
-                      Icons.pending_actions_rounded,
-                      'Needs access',
-                      all.length - ready.length,
-                      goldenYellow,
-                    ),
-                  ),
-                ],
-              ),
-              title('Stage wise', Icons.stairs_rounded),
-              header(['Stage', 'English', 'Hindi', 'Total']),
-              for (int st = 1; st <= 7; st++)
-                row([
-                  cell('Stage $st', flex: 3, bold: true),
-                  cell(
-                    '${count('english', st)}',
-                    color: accentBlue,
-                    onTap: () => pick(lang: 'english', stage: st),
-                  ),
-                  cell(
-                    '${count('hindi', st)}',
-                    color: hindiColor,
-                    onTap: () => pick(lang: 'hindi', stage: st),
-                  ),
-                  cell(
-                    '${count('all', st)}',
-                    bold: true,
-                    onTap: () => pick(stage: st),
-                  ),
-                ]),
-              row([
-                cell('All stages', flex: 3, bold: true),
-                cell(
-                  '${count('english', 0)}',
-                  bold: true,
-                  color: accentBlue,
-                  onTap: () => pick(lang: 'english'),
-                ),
-                cell(
-                  '${count('hindi', 0)}',
-                  bold: true,
-                  color: hindiColor,
-                  onTap: () => pick(lang: 'hindi'),
-                ),
-                cell('${ready.length}', bold: true, onTap: () => pick()),
-              ], total: true),
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  'A student in English and Hindi (or 2 stages) is counted in each row, but only once in "All stages".',
+                const SizedBox(width: 8),
+                Text(
+                  t,
                   style: GoogleFonts.poppins(
-                    color: secondaryText,
-                    fontSize: 9.5,
+                    color: textColor,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const Spacer(),
+                if (hint != null)
+                  Text(
+                    hint,
+                    style: GoogleFonts.poppins(
+                      color: secondaryText,
+                      fontSize: 10,
+                    ),
+                  ),
+              ],
+            ),
+          );
+
+          Widget chip(
+            String label,
+            bool on,
+            Color c,
+            VoidCallback onTap, {
+            int? n,
+          }) => Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: onTap,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: on ? c : Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: on ? c : borderColor),
+                ),
+                child: Text(
+                  n == null ? label : '$label  $n',
+                  style: GoogleFonts.poppins(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: on ? Colors.white : textColor,
                   ),
                 ),
               ),
-              if (isOnline) ...[
-                title('Stream wise', Icons.view_module_rounded),
-                header(['Stream', 'English', 'Hindi', 'Total']),
-                for (final sec in _sections)
-                  row([
-                    cell('${StreamNames.of(sec)}', flex: 3, bold: true),
-                    cell(
-                      '${count('english', 0, section: sec)}',
-                      color: accentBlue,
-                      onTap: () => pick(lang: 'english', section: sec),
-                    ),
-                    cell(
-                      '${count('hindi', 0, section: sec)}',
-                      color: hindiColor,
-                      onTap: () => pick(lang: 'hindi', section: sec),
-                    ),
-                    cell(
-                      '${count('all', 0, section: sec)}',
-                      bold: true,
-                      onTap: () => pick(section: sec),
-                    ),
-                  ]),
-                title('Stage × Stream', Icons.grid_on_rounded),
-                header([
-                  'Stage',
-                  for (final x in _sections) StreamNames.short(x),
-                ]), // E1 … E5
-                for (int st = 1; st <= 7; st++)
-                  row([
-                    cell('Stage $st', flex: 3, bold: true),
-                    for (final sec in _sections)
-                      cell(
-                        '${count('all', st, section: sec)}',
-                        onTap: () => pick(stage: st, section: sec),
+            ),
+          );
+
+          Widget modeBtn(String m, String label, IconData icon, Color c) {
+            final on = sheetMode == m;
+            return Expanded(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(11),
+                onTap: () => setSheet(() => sheetMode = m),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  decoration: BoxDecoration(
+                    color: on ? c : Colors.transparent,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(icon, size: 16, color: on ? Colors.white : c),
+                      const SizedBox(width: 6),
+                      Text(
+                        '$label  ${ready(m).length}',
+                        style: GoogleFonts.poppins(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: on ? Colors.white : textColor,
+                        ),
                       ),
-                  ]),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }
+
+          // one tappable number; [heat] 0..1 tints the cell
+          Widget cellN(
+            int n,
+            VoidCallback onTap, {
+            Color? color,
+            bool bold = false,
+            double heat = 0,
+            int flex = 2,
+          }) => Expanded(
+            flex: flex,
+            child: Padding(
+              padding: const EdgeInsets.all(2),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: n == 0 ? null : onTap,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  decoration: BoxDecoration(
+                    color: heat > 0 && n > 0
+                        ? accentBlue.withOpacity(.06 + .30 * heat)
+                        : null,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    n == 0 ? '–' : '$n',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.poppins(
+                      fontSize: 12.5,
+                      fontWeight: bold ? FontWeight.w800 : FontWeight.w600,
+                      color: n == 0
+                          ? secondaryText.withOpacity(.5)
+                          : (color ?? textColor),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+
+          Widget label(
+            String t, {
+            int flex = 3,
+            bool bold = true,
+            String? sub,
+          }) => Expanded(
+            flex: flex,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    t,
+                    style: GoogleFonts.poppins(
+                      fontSize: 12.5,
+                      fontWeight: bold ? FontWeight.w800 : FontWeight.w600,
+                      color: textColor,
+                    ),
+                  ),
+                  if (sub != null)
+                    Text(
+                      sub,
+                      style: GoogleFonts.poppins(
+                        fontSize: 9.5,
+                        color: secondaryText,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+
+          Widget head(List<String> cols, {int firstFlex = 3}) => Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: softSurface,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              children: [
+                for (int i = 0; i < cols.length; i++)
+                  Expanded(
+                    flex: i == 0 ? firstFlex : 2,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 9),
+                      child: Text(
+                        cols[i],
+                        textAlign: i == 0 ? TextAlign.left : TextAlign.center,
+                        style: GoogleFonts.poppins(
+                          color: secondaryText,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
               ],
-            ],
-          ),
-        ),
+            ),
+          );
+
+          Widget line(List<Widget> cells, {bool total = false}) => Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: total ? accentPurple.withOpacity(.05) : null,
+              borderRadius: total ? BorderRadius.circular(10) : null,
+              border: total
+                  ? null
+                  : const Border(bottom: BorderSide(color: borderColor)),
+            ),
+            child: Row(children: cells),
+          );
+
+          Widget card(Widget child) => Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: borderColor),
+            ),
+            child: child,
+          );
+
+          String timeLabel(String? t) => t == null
+              ? 'All timings'
+              : (t.isEmpty ? 'Not set' : BatchSlots.shortOf(t));
+
+          // ---------- data for the tables ----------
+          final stageEng = [
+            for (int st = 1; st <= 7; st++)
+              count(sheetMode, lang: 'english', st: st),
+          ];
+          final stageHin = [
+            for (int st = 1; st <= 7; st++)
+              count(sheetMode, lang: 'hindi', st: st),
+          ];
+          final stageAll = [
+            for (int st = 1; st <= 7; st++) count(sheetMode, st: st),
+          ];
+          final maxStage = stageAll.fold<int>(1, (a, b) => b > a ? b : a);
+
+          final grid = <List<int>>[
+            if (isOnline)
+              for (int st = 1; st <= 7; st++)
+                [for (final s in _sections) count(sheetMode, st: st, sec: s)],
+          ];
+          final gridMax = grid
+              .expand((r) => r)
+              .fold<int>(1, (a, b) => b > a ? b : a);
+          final usedSecs = isOnline
+              ? _sections.where((s) => count(sheetMode, sec: s) > 0).toList()
+              : <String>[];
+
+          final timeRows = [...BatchSlots.all.map((b) => b.label), ''];
+          final tGrid = [
+            for (final t in timeRows)
+              [
+                for (int st = 1; st <= 7; st++)
+                  count(sheetMode, st: st, time: t),
+              ],
+          ];
+          final tMax = tGrid
+              .expand((r) => r)
+              .fold<int>(1, (a, b) => b > a ? b : a);
+
+          return Container(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * .92,
+            ),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF7FAFC),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(24),
+              ),
+            ),
+            child: Center(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 980),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 22),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 42,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: borderColor,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Icon(Icons.bar_chart_rounded, color: accentPurple),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Student counts',
+                                  style: GoogleFonts.poppins(
+                                    color: textColor,
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                Text(
+                                  'Pick mode, language and timing • tap any number to open those students',
+                                  style: GoogleFonts.poppins(
+                                    color: secondaryText,
+                                    fontSize: 10.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => Get.back(),
+                            icon: const Icon(
+                              Icons.close_rounded,
+                              color: secondaryText,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+
+                      // ---------- filters ----------
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: borderColor),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(3),
+                              decoration: BoxDecoration(
+                                color: softSurface,
+                                borderRadius: BorderRadius.circular(13),
+                              ),
+                              child: Row(
+                                children: [
+                                  modeBtn(
+                                    'online',
+                                    'Online',
+                                    Icons.wifi_rounded,
+                                    accentBlue,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  modeBtn(
+                                    'offline',
+                                    'Offline',
+                                    Icons.location_on_rounded,
+                                    offlineText,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.translate_rounded,
+                                    size: 16,
+                                    color: secondaryText,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  chip(
+                                    'All',
+                                    sheetLang == 'all',
+                                    accentPurple,
+                                    () => setSheet(() => sheetLang = 'all'),
+                                  ),
+                                  chip(
+                                    'English',
+                                    sheetLang == 'english',
+                                    accentBlue,
+                                    () => setSheet(() => sheetLang = 'english'),
+                                    n: count(sheetMode, lang: 'english'),
+                                  ),
+                                  chip(
+                                    'Hindi',
+                                    sheetLang == 'hindi',
+                                    hindiColor,
+                                    () => setSheet(() => sheetLang = 'hindi'),
+                                    n: count(sheetMode, lang: 'hindi'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.schedule_rounded,
+                                    size: 16,
+                                    color: secondaryText,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  for (final t in timings)
+                                    if (t == null ||
+                                        count(sheetMode, time: t) > 0)
+                                      chip(
+                                        timeLabel(t),
+                                        sheetTime == t,
+                                        const Color(0xFF0E7490),
+                                        () => setSheet(() => sheetTime = t),
+                                        n: count(
+                                          sheetMode,
+                                          time: t,
+                                          anyTime: t == null,
+                                        ),
+                                      ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      // ---------- totals ----------
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _summaryItem(
+                              Icons.groups_rounded,
+                              'All ${isOnline ? 'online' : 'offline'}',
+                              allM.length,
+                              modeColor,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _summaryItem(
+                              Icons.verified_rounded,
+                              'Access ready',
+                              readyM.length,
+                              successGreen,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _summaryItem(
+                              Icons.pending_actions_rounded,
+                              'Needs access',
+                              allM.length - readyM.length,
+                              goldenYellow,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: () => pick(),
+                              child: _summaryItem(
+                                Icons.filter_alt_rounded,
+                                'This filter',
+                                shown,
+                                accentPurple,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      // ---------- stage wise ----------
+                      section(
+                        'Stage wise',
+                        Icons.stairs_rounded,
+                        hint: timeLabel(sheetTime),
+                      ),
+                      card(
+                        Column(
+                          children: [
+                            head(['Stage', 'English', 'Hindi', 'Total', '']),
+                            for (int st = 1; st <= 7; st++)
+                              line([
+                                label('Stage $st'),
+                                cellN(
+                                  stageEng[st - 1],
+                                  () => pick(lang: 'english', st: st),
+                                  color: sheetLang == 'hindi'
+                                      ? secondaryText
+                                      : accentBlue,
+                                ),
+                                cellN(
+                                  stageHin[st - 1],
+                                  () => pick(lang: 'hindi', st: st),
+                                  color: sheetLang == 'english'
+                                      ? secondaryText
+                                      : hindiColor,
+                                ),
+                                cellN(
+                                  stageAll[st - 1],
+                                  () => pick(st: st),
+                                  bold: true,
+                                ),
+                                Expanded(
+                                  flex: 2,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                    ),
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(6),
+                                      child: LinearProgressIndicator(
+                                        value: stageAll[st - 1] / maxStage,
+                                        minHeight: 7,
+                                        backgroundColor: softSurface,
+                                        valueColor: AlwaysStoppedAnimation(
+                                          modeColor,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ]),
+                            line([
+                              label('All stages'),
+                              cellN(
+                                count(sheetMode, lang: 'english'),
+                                () => pick(lang: 'english'),
+                                bold: true,
+                                color: accentBlue,
+                              ),
+                              cellN(
+                                count(sheetMode, lang: 'hindi'),
+                                () => pick(lang: 'hindi'),
+                                bold: true,
+                                color: hindiColor,
+                              ),
+                              cellN(shown, () => pick(), bold: true),
+                              const Expanded(flex: 2, child: SizedBox()),
+                            ], total: true),
+                          ],
+                        ),
+                      ),
+
+                      // ---------- stage × stream (online) ----------
+                      if (isOnline && usedSecs.isNotEmpty) ...[
+                        section(
+                          'Stage × Stream',
+                          Icons.grid_on_rounded,
+                          hint: timeLabel(sheetTime),
+                        ),
+                        card(
+                          Column(
+                            children: [
+                              head([
+                                'Stage',
+                                for (final s in usedSecs) StreamNames.short(s),
+                                'Total',
+                              ]),
+                              for (int st = 1; st <= 7; st++)
+                                line([
+                                  label('Stage $st'),
+                                  for (final s in usedSecs)
+                                    cellN(
+                                      grid[st - 1][_sections.indexOf(s)],
+                                      () => pick(st: st, sec: s),
+                                      heat:
+                                          grid[st - 1][_sections.indexOf(s)] /
+                                          gridMax,
+                                    ),
+                                  cellN(
+                                    stageAll[st - 1],
+                                    () => pick(st: st),
+                                    bold: true,
+                                  ),
+                                ]),
+                              line([
+                                label('All stages'),
+                                for (final s in usedSecs)
+                                  cellN(
+                                    count(sheetMode, sec: s),
+                                    () => pick(sec: s),
+                                    bold: true,
+                                  ),
+                                cellN(shown, () => pick(), bold: true),
+                              ], total: true),
+                            ],
+                          ),
+                        ),
+                      ],
+
+                      // ---------- stage × timing ----------
+                      section(
+                        'Stage × Timing',
+                        Icons.schedule_rounded,
+                        hint: 'every timing',
+                      ),
+                      card(
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minWidth: MediaQuery.of(context).size.width > 980
+                                  ? 920
+                                  : 640,
+                            ),
+                            child: SizedBox(
+                              width: MediaQuery.of(context).size.width > 980
+                                  ? 920
+                                  : 640,
+                              child: Column(
+                                children: [
+                                  head([
+                                    'Timing',
+                                    for (int st = 1; st <= 7; st++) 'S$st',
+                                    'Total',
+                                  ], firstFlex: 4),
+                                  for (int i = 0; i < timeRows.length; i++)
+                                    if (tGrid[i].any((n) => n > 0))
+                                      line([
+                                        label(
+                                          timeLabel(timeRows[i]),
+                                          flex: 4,
+                                          sub: timeRows[i].isEmpty
+                                              ? null
+                                              : BatchSlots.find(
+                                                  timeRows[i],
+                                                )?.title,
+                                        ),
+                                        for (int st = 1; st <= 7; st++)
+                                          cellN(
+                                            tGrid[i][st - 1],
+                                            () =>
+                                                pick(st: st, time: timeRows[i]),
+                                            heat: tGrid[i][st - 1] / tMax,
+                                          ),
+                                        cellN(
+                                          count(sheetMode, time: timeRows[i]),
+                                          () => pick(time: timeRows[i]),
+                                          bold: true,
+                                        ),
+                                      ]),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Text(
+                          'A student in English and Hindi (or 2 stages) is counted in each row, but only once in the totals. '
+                          'Timing = the student\'s timing for that stage. Only students with access are counted.',
+                          style: GoogleFonts.poppins(
+                            color: secondaryText,
+                            fontSize: 9.5,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
       ),
       isScrollControlled: true,
     );

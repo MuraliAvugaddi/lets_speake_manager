@@ -244,7 +244,7 @@ class _AdminTrainerStudentAttendanceScreenState
               ),
             ),
             Text(
-              'Which trainer\'s students come • lowest first',
+              'Which trainer\'s students come • by stage and stream',
               style: GoogleFonts.poppins(fontSize: 10.5, color: _secondary),
             ),
           ],
@@ -531,22 +531,348 @@ class _AdminTrainerStudentAttendanceScreenState
               : '',
         )
       else
-        LayoutBuilder(
-          builder: (context, c) {
-            final cols = c.maxWidth >= 1100 ? 3 : (c.maxWidth >= 700 ? 2 : 1);
-            final w = (c.maxWidth - (cols - 1) * 12) / cols;
-            return Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                for (final t in list)
-                  SizedBox(width: w, child: _trainerCard(t, th)),
-              ],
-            );
-          },
-        ),
+        // 🧭 English ▸ Stage 1 ▸ [Offline] [E1] [E2] … (not one mixed list)
+        ..._stageGroups(list, th),
     ],
   ];
+
+  // ═══════════════ 🧭 grouped by LANGUAGE → STAGE → STREAM ═══════════════
+  int _stageNo(Map t) {
+    final m = RegExp(r'(\d)').firstMatch('${t['stage'] ?? ''}');
+    return m == null ? 99 : int.parse(m.group(1)!);
+  }
+
+  /// "Offline" • "E1" … "E5" • "Online" (Hindi / no stream)
+  String _slot(Map t) {
+    if ('${t['mode'] ?? ''}' == 'offline') return 'Offline';
+    final sec = '${t['section'] ?? ''}'.trim().toUpperCase();
+    if (sec.length == 1 && sec.codeUnitAt(0) >= 65 && sec.codeUnitAt(0) <= 90)
+      return 'E${sec.codeUnitAt(0) - 64}';
+    return 'Online';
+  }
+
+  int _slotOrder(Map t) {
+    final s = _slot(t);
+    if (s == 'Offline') return 0;
+    if (s.startsWith('E')) return int.tryParse(s.substring(1)) ?? 50;
+    return 60;
+  }
+
+  /// attendance % of many trainers together (present ÷ (present + absent))
+  int? _groupPct(List<Map<String, dynamic>> l) {
+    var p = 0, a = 0;
+    for (final t in l) {
+      p += _int(t['presentDays']) ?? 0;
+      a += _int(t['absentDays']) ?? 0;
+    }
+    return p + a == 0 ? null : (p * 100 / (p + a)).round();
+  }
+
+  int _sum(List<Map<String, dynamic>> l, String k) =>
+      l.fold(0, (n, t) => n + (_int(t[k]) ?? 0));
+
+  List<Widget> _stageGroups(List<Map<String, dynamic>> list, int th) {
+    final out = <Widget>[];
+    final langs =
+        <String>{for (final t in list) '${t['language'] ?? ''}'}.toList()..sort(
+          (a, b) =>
+              (a == 'English'
+                      ? 0
+                      : a == 'Hindi'
+                      ? 1
+                      : 2)
+                  .compareTo(
+                    b == 'English'
+                        ? 0
+                        : b == 'Hindi'
+                        ? 1
+                        : 2,
+                  ),
+        );
+    for (final lang in langs) {
+      final ofLang = list
+          .where((t) => '${t['language'] ?? ''}' == lang)
+          .toList();
+      final pct = _groupPct(ofLang);
+      out.add(
+        Padding(
+          padding: const EdgeInsets.fromLTRB(2, 6, 2, 10),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: _navy,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  lang.isEmpty ? 'Other' : lang,
+                  style: GoogleFonts.poppins(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  '${pct == null ? '–' : '$pct%'} came  •  ${_sum(ofLang, 'students')} students  •  ${ofLang.length} trainers',
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.poppins(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: _secondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      final stages = <int>{for (final t in ofLang) _stageNo(t)}.toList()
+        ..sort();
+      for (final st in stages) {
+        final l = ofLang.where((t) => _stageNo(t) == st).toList()
+          ..sort((a, b) {
+            final o = _slotOrder(a).compareTo(_slotOrder(b));
+            return o != 0 ? o : '${a['name']}'.compareTo('${b['name']}');
+          });
+        out.add(_stageCard(st, l, th));
+      }
+      out.add(const SizedBox(height: 6));
+    }
+    return out;
+  }
+
+  Widget _stageCard(int stage, List<Map<String, dynamic>> l, int th) {
+    final pct = _groupPct(l);
+    final low = _sum(l, 'low');
+    final hasToday = l.any((t) => _int(t['todayPresent']) != null);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // stage header: name • % • bar • numbers
+          Row(
+            children: [
+              Text(
+                stage == 99 ? 'No stage' : 'Stage $stage',
+                style: GoogleFonts.poppins(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: _text,
+                ),
+              ),
+              const SizedBox(width: 10),
+              _pctBadge(pct, size: 13),
+              const SizedBox(width: 12),
+              Expanded(child: _bar(pct)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 14,
+            runSpacing: 4,
+            children: [
+              _mini(
+                Icons.groups_rounded,
+                '${_sum(l, 'students')} students',
+                _navy,
+              ),
+              _mini(
+                Icons.co_present_rounded,
+                '${l.length} trainer${l.length == 1 ? '' : 's'}',
+                _secondary,
+              ),
+              if (hasToday)
+                _mini(
+                  Icons.today_rounded,
+                  'Today ${_sum(l, 'todayPresent')} came • ${_sum(l, 'todayAbsent')} absent',
+                  _text,
+                ),
+              if (low > 0)
+                _mini(Icons.trending_down_rounded, '$low below $th%', _red),
+            ],
+          ),
+          const SizedBox(height: 10),
+          LayoutBuilder(
+            builder: (context, c) {
+              final cols = c.maxWidth >= 1100
+                  ? 4
+                  : c.maxWidth >= 820
+                  ? 3
+                  : c.maxWidth >= 520
+                  ? 2
+                  : 1;
+              final w = (c.maxWidth - (cols - 1) * 10) / cols;
+              return Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  for (final t in l)
+                    SizedBox(width: w, child: _slotCard(t, th)),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// one stream of a stage: [OFFLINE] / [STREAM E1] • trainer • % • today
+  Widget _slotCard(Map<String, dynamic> t, int th) {
+    final pct = _int(t['percent']);
+    final low = _int(t['low']) ?? 0;
+    final tp = _int(t['todayPresent']);
+    final ta = _int(t['todayAbsent']);
+    final slot = _slot(t);
+    final slotColor = slot == 'Offline'
+        ? const Color(0xFF8B6A00)
+        : const Color(0xFF2C6F9F);
+    final bad = pct != null && pct < th;
+    return Material(
+      color: bad ? _red.withValues(alpha: 0.04) : const Color(0xFFF8FBFD),
+      borderRadius: BorderRadius.circular(13),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(13),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => AdminTrainerStudentsScreen(
+              trainerId: '${t['trainerId']}',
+              range: _range,
+              title: '${t['name']}',
+            ),
+          ),
+        ),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(11, 10, 8, 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(
+              color: bad ? _red.withValues(alpha: 0.40) : _border,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: slotColor,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      slot == 'Offline' || slot == 'Online'
+                          ? slot.toUpperCase()
+                          : 'STREAM $slot',
+                      style: GoogleFonts.poppins(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    pct == null ? 'No class' : '$pct%',
+                    style: GoogleFonts.poppins(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: _pctColor(pct),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${t['name'] ?? 'Trainer'}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.poppins(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: _text,
+                      ),
+                    ),
+                  ),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: _secondary,
+                    size: 20,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              _bar(pct),
+              const SizedBox(height: 7),
+              Text(
+                '${t['students'] ?? 0} students • ${t['classDays'] ?? 0} class days',
+                style: GoogleFonts.poppins(fontSize: 11, color: _secondary),
+              ),
+              const SizedBox(height: 3),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      tp != null
+                          ? 'Today: $tp came • $ta absent'
+                          : 'Today: no class yet',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.poppins(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: tp != null ? _text : _secondary,
+                      ),
+                    ),
+                  ),
+                  if (low > 0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _red.withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: Text(
+                        '$low < $th%',
+                        style: GoogleFonts.poppins(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: _red,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _howItWorks(int th) => Container(
     padding: const EdgeInsets.all(12),
