@@ -139,6 +139,8 @@ class _AdminPromotionRequestsScreenState
   String _status = 'pending'; // pending | approved | rejected
   String _decision = 'all';
   String _timing = 'all'; // 🕐 batch timing filter ('all' = every timing)
+  String _lang = 'all'; // 🌐 all | English | Hindi
+  int _stage = 0; // 🪜 0 = every stage, 1…7 = only that stage's trainers
   bool _loading = true;
   bool _busy = false;
   Map<String, dynamic> _summary = {};
@@ -208,10 +210,21 @@ class _AdminPromotionRequestsScreenState
     });
   }
 
-  /// every row of a trainer group (no filter)
-  List<Map<String, dynamic>> _rawRows(Map g) => List<Map<String, dynamic>>.from(
-    (g['rows'] ?? []).map((x) => Map<String, dynamic>.from(x)),
-  );
+  int _stageOf(Map g) =>
+      int.tryParse('${g['stage'] ?? ''}'.replaceAll(RegExp(r'[^0-9]'), '')) ??
+      0;
+
+  /// trainer group inside the picked language + stage?
+  bool _groupOk(Map g) =>
+      (_lang == 'all' || '${g['language']}' == _lang) &&
+      (_stage == 0 || _stageOf(g) == _stage);
+
+  /// every row of a trainer group (only the picked language / stage)
+  List<Map<String, dynamic>> _rawRows(Map g) => !_groupOk(g)
+      ? const []
+      : List<Map<String, dynamic>>.from(
+          (g['rows'] ?? []).map((x) => Map<String, dynamic>.from(x)),
+        );
 
   bool _timingOk(Map x) => _timing == 'all' || _timingOf(x) == _timing;
 
@@ -542,6 +555,13 @@ class _AdminPromotionRequestsScreenState
   Widget build(BuildContext context) {
     final wide = MediaQuery.of(context).size.width >= 700;
     final groups = _groups.where((g) => _rowsOf(g).isNotEmpty).toList();
+    if (_stage != 0 || _lang != 'all') {
+      groups.sort((a, b) {
+        final st = _stageOf(a).compareTo(_stageOf(b));
+        if (st != 0) return st;
+        return '${a['section']}'.compareTo('${b['section']}');
+      });
+    }
     return Scaffold(
       backgroundColor: _bg,
       appBar: AppBar(
@@ -632,8 +652,8 @@ class _AdminPromotionRequestsScreenState
                   _monthBar(),
                 ],
                 const SizedBox(height: 10),
-                _timingChips(),
-                const SizedBox(height: 8),
+                _filterBar(),
+                const SizedBox(height: 10),
                 _decisionChips(),
                 const SizedBox(height: 12),
                 if (_loading)
@@ -785,9 +805,234 @@ class _AdminPromotionRequestsScreenState
     );
   }
 
+  /// 🎛 ONE small filter card:
+  ///   [All | English | Hindi]   [🪜 Stage 1 ▾]   [🕐 05:30 AM - 07:00 AM ▾]   Clear
+  Widget _filterBar() {
+    int n({String? lang, int st = -1, String? time}) {
+      var c = 0;
+      final l = lang ?? _lang;
+      final s = st == -1 ? _stage : st;
+      for (final g in _groups) {
+        if (l != 'all' && '${g['language']}' != l) continue;
+        if (s != 0 && _stageOf(g) != s) continue;
+        for (final x in List.from(g['rows'] ?? [])) {
+          final tOk = time == null
+              ? _timingOk(x)
+              : (time == 'all' || _timingOf(x) == time);
+          if ((_decision == 'all' || x['decision'] == _decision) && tOk) c++;
+        }
+      }
+      return c;
+    }
+
+    int trainers(int st) => _groups
+        .where(
+          (g) =>
+              (_lang == 'all' || '${g['language']}' == _lang) &&
+              (st == 0 || _stageOf(g) == st),
+        )
+        .length;
+
+    final stages = <int>{
+      for (final g in _groups)
+        if (_lang == 'all' || '${g['language']}' == _lang) _stageOf(g),
+    }.where((x) => x > 0).toList()..sort();
+
+    void apply(VoidCallback f) => setState(() {
+      f();
+      _selected.clear();
+      _open.clear(); // see the trainer list first, then open one
+    });
+
+    Widget langBtn(String l) {
+      final on = _lang == l;
+      return InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => apply(() {
+          _lang = l;
+          if (_stage != 0 && trainers(_stage) == 0) _stage = 0;
+        }),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: on ? _navy : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(
+            l == 'all' ? 'All' : l,
+            style: GoogleFonts.poppins(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: on ? Colors.white : _text,
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget drop<T>({
+      required IconData icon,
+      required String label,
+      required bool active,
+      required List<(T, String, String)> items, // value, title, small text
+      required void Function(T) onPick,
+    }) => PopupMenuButton<T>(
+      tooltip: '',
+      position: PopupMenuPosition.under,
+      color: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      constraints: const BoxConstraints(minWidth: 260, maxHeight: 420),
+      onSelected: onPick,
+      itemBuilder: (_) => [
+        for (final it in items)
+          PopupMenuItem<T>(
+            value: it.$1,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    it.$2,
+                    style: GoogleFonts.poppins(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: _text,
+                    ),
+                  ),
+                ),
+                Text(
+                  it.$3,
+                  style: GoogleFonts.poppins(fontSize: 11, color: _secondary),
+                ),
+              ],
+            ),
+          ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          color: active ? _blue.withOpacity(.10) : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: active ? _blue : _border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 17, color: active ? _blue : _secondary),
+            const SizedBox(width: 7),
+            Text(
+              label,
+              style: GoogleFonts.poppins(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: active ? _blue : _text,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: 19,
+              color: active ? _blue : _secondary,
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final timings = _timings;
+    final anyFilter = _lang != 'all' || _stage != 0 || _timing != 'all';
+
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _border),
+      ),
+      child: Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          // language
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: _bg,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final l in const ['all', 'English', 'Hindi']) langBtn(l),
+              ],
+            ),
+          ),
+          // stage
+          drop<int>(
+            icon: Icons.stairs_rounded,
+            label: _stage == 0 ? 'All stages' : 'Stage $_stage',
+            active: _stage != 0,
+            items: [
+              (0, 'All stages', '${trainers(0)} trainers • ${n(st: 0)}'),
+              for (final st in stages)
+                (st, 'Stage $st', '${trainers(st)} trainers • ${n(st: st)}'),
+            ],
+            onPick: (v) => apply(() => _stage = v),
+          ),
+          // timing
+          if (timings.isNotEmpty)
+            drop<String>(
+              icon: Icons.schedule_rounded,
+              label: _timing == 'all'
+                  ? 'All timings'
+                  : (_timing.isEmpty ? 'No timing' : _timing),
+              active: _timing != 'all',
+              items: [
+                ('all', 'All timings', '${n(time: 'all')}'),
+                for (final t in timings)
+                  (t, t.isEmpty ? 'No timing' : t, '${n(time: t)}'),
+              ],
+              onPick: (v) => apply(() => _timing = v),
+            ),
+          if (anyFilter)
+            TextButton.icon(
+              onPressed: () => apply(() {
+                _lang = 'all';
+                _stage = 0;
+                _timing = 'all';
+              }),
+              icon: const Icon(Icons.close_rounded, size: 16),
+              label: Text(
+                'Clear',
+                style: GoogleFonts.poppins(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          // what you are looking at, in words
+          Text(
+            anyFilter
+                ? 'Showing ${trainers(_stage)} trainer${trainers(_stage) == 1 ? '' : 's'} • ${n()} students'
+                : 'All trainers • ${n()} students',
+            style: GoogleFonts.poppins(
+              fontSize: 11.5,
+              color: _secondary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _decisionChips() {
     int countOf(String k) {
-      if (_status == 'pending' && _timing == 'all')
+      if (_status == 'pending' &&
+          _timing == 'all' &&
+          _stage == 0 &&
+          _lang == 'all')
         return (_summary[k == 'all' ? 'total' : k] ?? 0) as int;
       var n = 0;
       for (final g in _groups) {
@@ -805,81 +1050,6 @@ class _AdminPromotionRequestsScreenState
           _chip('all', 'All', Icons.list_alt_rounded, _navy, countOf('all')),
           for (final d in _decisions)
             _chip(d.key, d.label, d.icon, d.color, countOf(d.key)),
-        ],
-      ),
-    );
-  }
-
-  /// 🕐 Timing filter: "All timings" + one chip per batch (05:30 AM - 07:00 AM …)
-  Widget _timingChips() {
-    final timings = _timings;
-    if (timings.isEmpty) return const SizedBox.shrink();
-    int countOf(String t) {
-      var n = 0;
-      for (final g in _groups) {
-        for (final x in _rawRows(g)) {
-          if ((t == 'all' || _timingOf(x) == t) &&
-              (_decision == 'all' || x['decision'] == _decision))
-            n++;
-        }
-      }
-      return n;
-    }
-
-    Widget chip(String key, String label) {
-      final on = _timing == key;
-      return Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: () => setState(() {
-            _timing = key;
-            _selected.clear();
-            _open
-              ..clear()
-              ..addAll(
-                _groups
-                    .where((g) => _rowsOf(g).isNotEmpty)
-                    .map((g) => g['key'].toString()),
-              );
-          }),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            decoration: BoxDecoration(
-              color: on ? _blue : Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: on ? _blue : _border),
-            ),
-            child: Text(
-              '$label  ${countOf(key)}',
-              style: GoogleFonts.poppins(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: on ? Colors.white : _text,
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          const Icon(Icons.schedule_rounded, size: 18, color: _blue),
-          const SizedBox(width: 6),
-          Text(
-            'Timing',
-            style: GoogleFonts.poppins(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: _secondary,
-            ),
-          ),
-          const SizedBox(width: 10),
-          chip('all', 'All timings'),
-          for (final t in timings) chip(t, t.isEmpty ? 'No timing' : t),
         ],
       ),
     );
@@ -1022,8 +1192,11 @@ class _AdminPromotionRequestsScreenState
                                 const SizedBox(width: 4),
                                 Flexible(
                                   child: Text(
-                                    groupTimings.join('  •  '),
-                                    maxLines: 2,
+                                    groupTimings.length <= 2
+                                        ? groupTimings.join('  •  ')
+                                        : '${groupTimings.length} timings  (${groupTimings.first.split(' - ').first} … ${groupTimings.last.split(' - ').last})',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: GoogleFonts.poppins(
                                       fontSize: 11,
                                       color: _blue,
@@ -1404,20 +1577,53 @@ class _StreamPickerSheetState extends State<_StreamPickerSheet> {
   /// request id → section
   final Map<String, String> _to = {};
 
-  List<Map<String, dynamic>> get _streams => List<Map<String, dynamic>>.from(
+  List<Map<String, dynamic>> get _all => List<Map<String, dynamic>>.from(
     (widget.load['streams'] ?? []).map((s) => Map<String, dynamic>.from(s)),
   );
+
+  /// only streams that exist in the next stage (a trainer or students) —
+  /// e.g. Stage 7 shows E1 + E2, not E3 … E5
+  List<Map<String, dynamic>> get _streams {
+    final real = _all
+        .where(
+          (s) =>
+              List.from(s['trainers'] ?? []).isNotEmpty ||
+              ((s['students'] ?? 0) as int) > 0,
+        )
+        .toList();
+    return real.isEmpty ? _all : real;
+  }
+
+  List<String> get _secs =>
+      _streams.map((s) => s['section'].toString()).toList();
+
+  int _now(String sec) =>
+      ((_all.firstWhere(
+                (s) => s['section'] == sec,
+                orElse: () => {},
+              )['students']) ??
+              0)
+          as int;
 
   @override
   void initState() {
     super.initState();
-    // start: everyone keeps their current stream (E2 → Stage 2 E2)
+    // start: everyone keeps their current stream (E2 → Stage 2 E2) when the
+    // next stage has it — else the stream with the fewest students
+    final now = {
+      for (final s in _streams)
+        s['section'].toString(): (s['students'] ?? 0) as int,
+    };
     for (final x in widget.needs) {
       final sec =
           (Map<String, dynamic>.from(x['student'] ?? {})['section'] ?? '')
               .toString()
               .toUpperCase();
-      _to[x['id'].toString()] = _sections.contains(sec) ? sec : 'A';
+      final pick = now.containsKey(sec)
+          ? sec
+          : now.entries.reduce((a, b) => a.value <= b.value ? a : b).key;
+      _to[x['id'].toString()] = pick;
+      now[pick] = (now[pick] ?? 0) + 1;
     }
   }
 
@@ -1444,6 +1650,121 @@ class _StreamPickerSheetState extends State<_StreamPickerSheet> {
         now[least] = now[least]! + 1;
       }
     });
+  }
+
+  Widget _streamCard(Map<String, dynamic> st, double w, int maxN) {
+    final sec = st['section'].toString();
+    final now = _now(sec);
+    final add = _adding(sec);
+    final trainers = List<String>.from((st['trainers'] ?? []).map((t) => '$t'));
+    final on = add > 0;
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () => _allTo(sec),
+      child: Container(
+        width: w,
+        padding: const EdgeInsets.all(11),
+        decoration: BoxDecoration(
+          color: on ? _green.withOpacity(.06) : _bg,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: on ? _green : _border, width: on ? 1.5 : 1),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _blue,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    st['name'].toString().toUpperCase(),
+                    style: GoogleFonts.poppins(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                if (on)
+                  Text(
+                    '+$add',
+                    style: GoogleFonts.poppins(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: _green,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 7),
+            Row(
+              children: [
+                Icon(
+                  trainers.isEmpty
+                      ? Icons.person_off_rounded
+                      : Icons.co_present_rounded,
+                  size: 15,
+                  color: trainers.isEmpty ? _red : _navy,
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    trainers.isEmpty ? 'No trainer yet' : trainers.join(', '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.poppins(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: trainers.isEmpty ? _red : _text,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: Stack(
+                children: [
+                  Container(height: 7, color: _border.withOpacity(.6)),
+                  FractionallySizedBox(
+                    widthFactor: ((now + add) / maxN)
+                        .clamp(0.0, 1.0)
+                        .toDouble(),
+                    child: Container(height: 7, color: _green.withOpacity(.45)),
+                  ),
+                  FractionallySizedBox(
+                    widthFactor: (now / maxN).clamp(0.0, 1.0).toDouble(),
+                    child: Container(height: 7, color: _blue),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              on ? '$now now → ${now + add} after' : '$now students now',
+              style: GoogleFonts.poppins(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: on ? _green : _secondary,
+              ),
+            ),
+            Text(
+              'Tap = all here',
+              style: GoogleFonts.poppins(fontSize: 9.5, color: _blue),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -1483,74 +1804,30 @@ class _StreamPickerSheetState extends State<_StreamPickerSheet> {
                 ),
               ),
               Text(
-                'Pick the stream for each student. Numbers = students already in that stream.',
+                'Which stream (trainer)? Fewer students = more attention. Tap a card to send everyone there, or pick per student below.',
                 style: GoogleFonts.poppins(fontSize: 11.5, color: _secondary),
               ),
               const SizedBox(height: 12),
-              // how full each stream is (now + adding)
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final s in _streams)
-                    InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: () => _allTo(s['section'].toString()),
-                      child: Container(
-                        width: 118,
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: _bg,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: _adding(s['section'].toString()) > 0
-                                ? _green
-                                : _border,
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              s['name'].toString(),
-                              style: GoogleFonts.poppins(
-                                fontWeight: FontWeight.w800,
-                                color: _text,
-                              ),
-                            ),
-                            Text(
-                              '${s['students']}${_adding(s['section'].toString()) > 0 ? ' + ${_adding(s['section'].toString())}' : ''} students',
-                              style: GoogleFonts.poppins(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                color: _adding(s['section'].toString()) > 0
-                                    ? _green
-                                    : _secondary,
-                              ),
-                            ),
-                            Text(
-                              List.from(s['trainers'] ?? []).isEmpty
-                                  ? 'No trainer yet'
-                                  : List.from(s['trainers']).join(', '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.poppins(
-                                fontSize: 10,
-                                color: _secondary,
-                              ),
-                            ),
-                            Text(
-                              'Tap = all here',
-                              style: GoogleFonts.poppins(
-                                fontSize: 9.5,
-                                color: _blue,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
+              // how full each stream is (now + adding) — tap a card = everyone there
+              LayoutBuilder(
+                builder: (context, c) {
+                  final cols = c.maxWidth >= 700 ? 3 : 2;
+                  final w = (c.maxWidth - (cols - 1) * 8) / cols;
+                  final maxN = _streams
+                      .map(
+                        (s) =>
+                            _now(s['section'].toString()) +
+                            _adding(s['section'].toString()),
+                      )
+                      .fold<int>(1, (a, b) => b > a ? b : a);
+                  return Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final st in _streams) _streamCard(st, w, maxN),
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 6),
               Align(
@@ -1587,7 +1864,7 @@ class _StreamPickerSheetState extends State<_StreamPickerSheet> {
                                 ),
                               ),
                             ),
-                            for (final sec in _sections)
+                            for (final sec in _secs)
                               Padding(
                                 padding: const EdgeInsets.only(left: 4),
                                 child: InkWell(
