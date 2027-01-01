@@ -12,6 +12,7 @@ import 'package:lets_speake_manager/Api/stream_names.dart'; // 🧩 A → Stream
 import 'package:lets_speake_manager/Controllers/adminController.dart';
 import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
 import 'package:lets_speake_manager/screens/AttendanceReportScreen.dart';
+import 'package:lets_speake_manager/screens/StudentJourneyScreen.dart'; // 📜 from the first call till today
 import 'package:lets_speake_manager/screens/AdminModeChangesScreen.dart';
 import 'package:lets_speake_manager/screens/AdminDropoutsScreen.dart';
 import 'package:lets_speake_manager/screens/club_access_sheet.dart';
@@ -2081,6 +2082,12 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
             ],
           ),
           actions: [
+            // 📜 journey: admission talk → stages → attendance → fees → tests → dropout
+            IconButton(
+              tooltip: 'Journey report',
+              onPressed: () => Get.to(() => StudentJourneyScreen(userId: _userId, name: _studentName)),
+              icon: const Icon(Icons.timeline_rounded, color: navy),
+            ),
             IconButton(
               tooltip: 'Attendance report',
               onPressed: () => Get.to(
@@ -2668,7 +2675,7 @@ class _AdminUserControlScreenState extends State<AdminUserControlScreen>
           : 'No club access',
       subtitle: has
           ? 'Can see & join this club${_clubAccess.length > 1 ? 's' : ''}. Tap to change or remove.'
-          : 'Needs more speaking practice? Give access to a club (Stage 1–5).',
+          : 'Needs more speaking practice? Give access to a club (Stage 1–7).',
       action: has ? 'Change' : 'Give access',
       onTap: _user['isDropout'] == true
           ? null

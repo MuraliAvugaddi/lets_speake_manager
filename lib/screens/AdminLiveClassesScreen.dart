@@ -37,11 +37,29 @@ const Color _green = Color(0xFF16A66A);
 const Color _red = Color(0xFFE45757);
 const Color _offline = Color(0xFFC68B00);
 const Color _purple = Color(0xFF7B2FF7);
+const Color _club = Color(0xFFE0702A); // 🗣 speaking clubs
+const Color _one = Color(0xFF1AA6A6); // 👤 1:1 classes
+
+/// 🗣 speaking club room (not a normal class)
+bool _isClub(Map r) =>
+    r['kind'] == 'club' ||
+    '${r['section'] ?? ''}'.trim().toLowerCase() == 'club';
 
 String _stageLabel(String s) => s.replaceAll('stage', 'Stage ');
 
 String _title(Map r) {
   if (r['kind'] == 'special') return 'Surendra Sir Special Class';
+  // 👤 "1:1 • Ramesh with Raju • English Stage 2"
+  if (r['kind'] == 'one') {
+    return [
+      '1:1 • ${r['studentName'] ?? 'Student'}${'${r['trainerName'] ?? ''}'.isNotEmpty ? ' with ${r['trainerName']}' : ''}',
+      '${r['language'] ?? ''} ${_stageLabel('${r['stage'] ?? ''}')}'.trim(),
+    ].where((e) => e.isNotEmpty).join(' • ');
+  }
+  // 🗣 "English • Stage 2 • Club" (not "Stream CLUB")
+  if (_isClub(r)) {
+    return '${r['language'] ?? ''} • ${_stageLabel('${r['stage'] ?? ''}')} • Club';
+  }
   final parts = <String>[
     (r['language'] ?? '').toString(),
     _stageLabel((r['stage'] ?? '').toString()),
@@ -51,8 +69,61 @@ String _title(Map r) {
   return parts.where((e) => e.isNotEmpty).join(' • ');
 }
 
+bool _isOne(Map r) => r['kind'] == 'one';
+
+/// ⏹ close the room for everyone (students, trainer, other managers). null = ok, else the error
+Future<String?> _endRoom(String room) async {
+  try {
+    final r = await http
+        .post(
+          Uri.parse('${ApiEndpoints.baseUrl}/rtc/room/end'),
+          headers: ApiHeaders.json(),
+          body: jsonEncode({'room': room}),
+        )
+        .timeout(const Duration(seconds: 20));
+    if (r.statusCode == 200) return null;
+    final d = jsonDecode(r.body);
+    return '${(d is Map ? (d['error'] ?? d['message']) : null) ?? 'Could not end the class'}';
+  } catch (_) {
+    return 'No internet / server not reachable';
+  }
+}
+
+/// "End this class for everyone?" → true when the manager says yes
+Future<bool> _confirmEnd(BuildContext context, String title, int inside) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: Colors.white,
+      title: Text(
+        'End this class?',
+        style: GoogleFonts.poppins(fontWeight: FontWeight.w800, color: _text),
+      ),
+      content: Text(
+        '$title\n\n${inside > 0 ? '$inside ${inside == 1 ? 'person is' : 'people are'} inside. ' : ''}Everyone will be taken out and the class closes now.',
+        style: GoogleFonts.poppins(fontSize: 13, color: _secondary),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: _red),
+          onPressed: () => Navigator.pop(ctx, true),
+          icon: const Icon(Icons.stop_circle_rounded, size: 18),
+          label: const Text('End class'),
+        ),
+      ],
+    ),
+  );
+  return ok == true;
+}
+
 Color _colorOf(Map r) {
   if (r['kind'] == 'special') return _purple;
+  if (r['kind'] == 'one') return const Color(0xFF1AA6A6); // 👤 1:1
+  if (_isClub(r)) return _club;
   if (r['mode'] == 'offline') return _offline;
   return r['language'] == 'Hindi' ? _teal : _blue;
 }
@@ -70,7 +141,8 @@ class _AdminLiveClassesScreenState extends State<AdminLiveClassesScreen>
   List<Map<String, dynamic>> _rooms = [];
   bool _loading = true;
   String? _error;
-  String _filter = 'all'; // all | English | Hindi | offline
+  String _filter =
+      'all'; // all | classes | one | clubs | English | Hindi | offline
   Timer? _poll;
   void Function()? _stopLive;
 
@@ -112,6 +184,497 @@ class _AdminLiveClassesScreenState extends State<AdminLiveClassesScreen>
     if (state == AppLifecycleState.resumed) _load(quiet: true);
   }
 
+  bool _starting = false;
+
+  void _snack(String t, Color c) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(t, style: GoogleFonts.poppins(color: Colors.white)),
+        backgroundColor: c,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  /// ⏹ End button on a card
+  Future<void> _endFromList(Map<String, dynamic> r) async {
+    final n = ((r['participants'] ?? 0) as num).toInt();
+    if (!await _confirmEnd(context, _title(r), n)) return;
+    final err = await _endRoom('${r['name']}');
+    if (err != null) return _snack(err, _red);
+    setState(
+      () => _rooms.removeWhere((x) => x['name'] == r['name']),
+    ); // gone at once
+    _snack('Class ended ✅', _green);
+    _load(quiet: true);
+  }
+
+  /// back from a class → refresh now, and again once LiveKit has updated its list
+  void _afterLeave() {
+    _load(quiet: true);
+    Future.delayed(const Duration(seconds: 3), () => _load(quiet: true));
+  }
+
+  /// ▶ pick language / stage / stream → open today's class → go in with the mic ON
+  Future<void> _startClass() async {
+    String language = 'English';
+    String stage = 'stage1';
+    String section = 'A';
+    String type = 'class'; // class | one | club
+    String? oneId; // 👤 the 1:1 student
+    List<Map<String, dynamic>>? ones; // loaded when "1:1" is picked
+    String oneErr = '';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => Theme(
+        data: ThemeData.light(useMaterial3: true),
+        child: StatefulBuilder(
+          builder: (ctx, setD) {
+            // our navy chips (no Material pink/purple): selected = navy fill, others = white with a border
+            Widget pills(
+              List<String> values,
+              String sel,
+              String Function(String) label,
+              void Function(String) set, {
+              double minWidth = 0,
+            }) => Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final v in values)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => setD(() => set(v)),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 140),
+                      constraints: BoxConstraints(minWidth: minWidth),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 9,
+                      ),
+                      decoration: BoxDecoration(
+                        color: sel == v ? _navy : Colors.white,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: sel == v ? _navy : _border),
+                      ),
+                      child: Text(
+                        label(v),
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.poppins(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: sel == v ? Colors.white : _text,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+            Widget groupLabel(String t) => Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                t.toUpperCase(),
+                style: GoogleFonts.poppins(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: _secondary,
+                  letterSpacing: .6,
+                ),
+              ),
+            );
+            // 👤 load today's 1:1 students once
+            Future<void> loadOnes() async {
+              try {
+                final r = await http
+                    .get(
+                      Uri.parse('${ApiEndpoints.baseUrl}/admin/one-to-one'),
+                      headers: ApiHeaders.auth(),
+                    )
+                    .timeout(const Duration(seconds: 20));
+                final d = jsonDecode(r.body);
+                final list = <Map<String, dynamic>>[];
+                for (final t
+                    in ((d['trainers'] as List?) ?? []).whereType<Map>()) {
+                  for (final st
+                      in ((t['students'] as List?) ?? []).whereType<Map>()) {
+                    list.add({
+                      ...Map<String, dynamic>.from(st),
+                      'trainerName': t['name'],
+                    });
+                  }
+                }
+                list.sort((a, b) => '${a['start']}'.compareTo('${b['start']}'));
+                ones = list;
+                oneErr = list.isEmpty
+                    ? 'No 1:1 students yet. Add them in One-by-one classes.'
+                    : '';
+              } catch (_) {
+                ones = [];
+                oneErr = 'Could not load 1:1 students';
+              }
+              if (ctx.mounted) setD(() {});
+            }
+
+            Widget typeBtn(String key, String label, IconData icon) {
+              final on = type == key;
+              return Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () {
+                    setD(() => type = key);
+                    if (key == 'one' && ones == null) loadOnes();
+                  },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 150),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    decoration: BoxDecoration(
+                      color: on ? _navy : Colors.transparent,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(icon, size: 17, color: on ? Colors.white : _text),
+                        const SizedBox(width: 6),
+                        Text(
+                          label,
+                          style: GoogleFonts.poppins(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: on ? Colors.white : _text,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            Widget oneList() {
+              if (ones == null) {
+                return const Padding(
+                  padding: EdgeInsets.all(20),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              if (ones!.isEmpty) {
+                return Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Text(
+                    oneErr,
+                    style: GoogleFonts.poppins(
+                      fontSize: 12.5,
+                      color: _secondary,
+                    ),
+                  ),
+                );
+              }
+              return ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 300),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: ones!.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 6),
+                  itemBuilder: (_, i) {
+                    final o = ones![i];
+                    final sel = oneId == '${o['_id']}';
+                    final live = _rooms.any(
+                      (r) =>
+                          _isOne(r) &&
+                          '${r['studentId'] ?? ''}' == '${o['_id']}',
+                    );
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => setD(() => oneId = '${o['_id']}'),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: sel ? _one.withOpacity(.08) : Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: sel ? _one : _border,
+                            width: sel ? 1.6 : 1,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              sel
+                                  ? Icons.radio_button_checked_rounded
+                                  : Icons.radio_button_off_rounded,
+                              size: 20,
+                              color: sel ? _one : _secondary,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${o['name']}',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: _text,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${o['language']} ${o['stageLabel'] ?? ''} • with ${o['trainerName']} • ${o['slot'] ?? ''}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 11,
+                                      color: _secondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (live)
+                              Text(
+                                'LIVE',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: _red,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              );
+            }
+
+            return AlertDialog(
+              backgroundColor: Colors.white,
+              title: Text(
+                'Start a class',
+                style: GoogleFonts.poppins(
+                  fontWeight: FontWeight.w800,
+                  color: _text,
+                ),
+              ),
+              content: SizedBox(
+                width: 520,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Trainer not there yet? Start it — students join now, and the trainer joins this same class when he comes.',
+                      style: GoogleFonts.poppins(
+                        fontSize: 12,
+                        color: _secondary,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: _bg,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: _border),
+                      ),
+                      child: Row(
+                        children: [
+                          typeBtn('class', 'Stage class', Icons.groups_rounded),
+                          typeBtn('one', '1:1 class', Icons.person_pin_rounded),
+                          typeBtn('club', 'Club', Icons.forum_rounded),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    if (type == 'one')
+                      oneList()
+                    else ...[
+                      groupLabel('Language'),
+                      pills(
+                        const ['English', 'Hindi'],
+                        language,
+                        (v) => v,
+                        (v) => language = v,
+                        minWidth: 90,
+                      ),
+                      const SizedBox(height: 14),
+                      groupLabel('Stage'),
+                      pills(
+                        const [
+                          'stage1',
+                          'stage2',
+                          'stage3',
+                          'stage4',
+                          'stage5',
+                          'stage6',
+                          'stage7',
+                        ],
+                        stage,
+                        (v) => v.replaceAll('stage', ''),
+                        (v) => stage = v,
+                        minWidth: 44,
+                      ),
+                      if (language == 'English' && type == 'class') ...[
+                        const SizedBox(height: 14),
+                        groupLabel('Stream'),
+                        pills(
+                          const ['A', 'B', 'C', 'D', 'E'],
+                          section,
+                          (v) => StreamNames.short(v),
+                          (v) => section = v,
+                          minWidth: 52,
+                        ),
+                      ],
+                      const SizedBox(height: 16),
+                      // what will start
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _green.withOpacity(.07),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: _green.withOpacity(.25)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.play_circle_fill_rounded,
+                              color: _green,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '$language • ${stage.replaceAll('stage', 'Stage ')}'
+                                '${type == 'club' ? ' • Speaking club' : (language == 'English' ? ' • ${StreamNames.of(section)}' : '')}',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: _text,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              'your mic starts ON',
+                              style: GoogleFonts.poppins(
+                                fontSize: 11,
+                                color: _secondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: _green),
+                  onPressed: type == 'one' && oneId == null
+                      ? null
+                      : () => Navigator.pop(ctx, true),
+                  icon: const Icon(Icons.play_arrow_rounded),
+                  label: const Text('Start'),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _starting = true);
+    try {
+      final r = await http
+          .post(
+            Uri.parse('${ApiEndpoints.baseUrl}/rtc/admin-start'),
+            headers: ApiHeaders.json(),
+            body: jsonEncode(
+              type == 'one'
+                  ? {'oneStudentId': oneId}
+                  : type == 'club'
+                  ? {'type': 'club', 'language': language, 'stage': stage}
+                  : {
+                      'language': language,
+                      'stage': stage,
+                      if (language == 'English') 'section': section,
+                    },
+            ),
+          )
+          .timeout(const Duration(seconds: 30));
+      final d = jsonDecode(r.body);
+      if (r.statusCode != 200)
+        throw (d is Map ? d['error'] : null) ?? 'Could not start';
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${d['message']}',
+            style: GoogleFonts.poppins(color: Colors.white),
+          ),
+          backgroundColor: _green,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      final info = <String, dynamic>{
+        'name': d['room'],
+        'language': d['language'],
+        'stage': d['stage'],
+        'section': d['section'] ?? '',
+        'mode': 'online',
+        'kind': d['kind'] ?? 'class',
+        if (d['kind'] == 'one') ...{
+          'studentName': d['studentName'],
+          'trainerName': d['trainerName'],
+          'slot': d['slot'],
+        },
+      };
+      _load(quiet: true);
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => _ObserveClassScreen(
+            room: '${d['room']}',
+            title: _title(info),
+            color: _colorOf(info),
+            info: info,
+            speakNow: true, // 🎙 the manager teaches until the trainer comes
+          ),
+        ),
+      );
+      _afterLeave();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              e.toString(),
+              style: GoogleFonts.poppins(color: Colors.white),
+            ),
+            backgroundColor: const Color(0xFFE45757),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _starting = false);
+    }
+  }
+
   Future<void> _load({bool quiet = false}) async {
     if (!mounted) return;
     if (!quiet) setState(() => _loading = true);
@@ -144,6 +707,12 @@ class _AdminLiveClassesScreenState extends State<AdminLiveClassesScreen>
 
   List<Map<String, dynamic>> get _shown => _rooms.where((r) {
     switch (_filter) {
+      case 'classes':
+        return !_isClub(r) && !_isOne(r);
+      case 'one':
+        return _isOne(r);
+      case 'clubs':
+        return _isClub(r);
       case 'English':
         return r['language'] == 'English' && r['mode'] != 'offline';
       case 'Hindi':
@@ -211,6 +780,26 @@ class _AdminLiveClassesScreenState extends State<AdminLiveClassesScreen>
           ),
         ),
         actions: [
+          // ▶ trainer not there? the manager starts the class, students join,
+          //    the trainer joins the same class when he comes
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: _green,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+              ),
+              onPressed: _starting ? null : _startClass,
+              icon: const Icon(Icons.play_arrow_rounded, size: 18),
+              label: Text(
+                'Start a class',
+                style: GoogleFonts.poppins(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
           IconButton(
             onPressed: () => _load(),
             icon: const Icon(Icons.refresh_rounded),
@@ -250,7 +839,14 @@ class _AdminLiveClassesScreenState extends State<AdminLiveClassesScreen>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '${_rooms.length} ${_rooms.length == 1 ? 'class' : 'classes'} live now',
+                          () {
+                            final clubs = _rooms.where(_isClub).length;
+                            final ones = _rooms.where(_isOne).length;
+                            final classes = _rooms.length - clubs - ones;
+                            return '$classes ${classes == 1 ? 'class' : 'classes'}'
+                                '${ones > 0 ? ' + $ones 1:1' : ''}'
+                                '${clubs > 0 ? ' + $clubs ${clubs == 1 ? 'club' : 'clubs'}' : ''} live now';
+                          }(),
                           style: GoogleFonts.poppins(
                             color: Colors.white,
                             fontSize: 16,
@@ -258,7 +854,7 @@ class _AdminLiveClassesScreenState extends State<AdminLiveClassesScreen>
                           ),
                         ),
                         Text(
-                          '$students people inside • you join hidden, mic off',
+                          '$students people inside • students see your name, mic off',
                           style: GoogleFonts.poppins(
                             color: Colors.white70,
                             fontSize: 11.5,
@@ -276,6 +872,23 @@ class _AdminLiveClassesScreenState extends State<AdminLiveClassesScreen>
               child: Row(
                 children: [
                   _chip('All', 'all', _navy),
+                  _chip(
+                    'Classes ${_rooms.where((r) => !_isClub(r) && !_isOne(r)).length}',
+                    'classes',
+                    _navy,
+                  ),
+                  _chip('1:1 ${_rooms.where(_isOne).length}', 'one', _one),
+                  _chip(
+                    'Clubs ${_rooms.where(_isClub).length}',
+                    'clubs',
+                    _club,
+                  ),
+                  Container(
+                    width: 1,
+                    height: 24,
+                    color: _border,
+                    margin: const EdgeInsets.only(right: 8),
+                  ),
                   _chip('English', 'English', _blue),
                   _chip('Hindi', 'Hindi', _teal),
                   _chip('Offline', 'offline', _offline),
@@ -316,13 +929,86 @@ class _AdminLiveClassesScreenState extends State<AdminLiveClassesScreen>
                   ],
                 ),
               )
-            else
-              ...list.map(_card),
+            else ...[
+              // 📚 classes first, then 🗣 clubs — each with its own heading
+              if (list.any((r) => !_isClub(r) && !_isOne(r))) ...[
+                _sectionHead(
+                  Icons.school_rounded,
+                  'Classes',
+                  list.where((r) => !_isClub(r) && !_isOne(r)).length,
+                  _navy,
+                ),
+                ...list.where((r) => !_isClub(r) && !_isOne(r)).map(_card),
+              ],
+              if (list.any(_isOne)) ...[
+                const SizedBox(height: 8),
+                _sectionHead(
+                  Icons.person_pin_rounded,
+                  '1:1 classes',
+                  list.where(_isOne).length,
+                  _one,
+                ),
+                ...list.where(_isOne).map(_card),
+              ],
+              if (list.any(_isClub)) ...[
+                const SizedBox(height: 8),
+                _sectionHead(
+                  Icons.forum_rounded,
+                  'Speaking clubs',
+                  list.where(_isClub).length,
+                  _club,
+                ),
+                ...list.where(_isClub).map(_card),
+              ],
+            ],
           ],
         ),
       ),
     );
   }
+
+  Widget _sectionHead(IconData icon, String t, int n, Color c) => Padding(
+    padding: const EdgeInsets.fromLTRB(2, 4, 2, 10),
+    child: Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: c.withOpacity(.12),
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: Icon(icon, size: 17, color: c),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          t,
+          style: GoogleFonts.poppins(
+            fontSize: 15,
+            fontWeight: FontWeight.w800,
+            color: _text,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+          decoration: BoxDecoration(
+            color: c.withOpacity(.12),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(
+            '$n LIVE',
+            style: GoogleFonts.poppins(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: c,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(child: Container(height: 1, color: _border)),
+      ],
+    ),
+  );
 
   Widget _card(Map<String, dynamic> r) {
     final c = _colorOf(r);
@@ -353,6 +1039,10 @@ class _AdminLiveClassesScreenState extends State<AdminLiveClassesScreen>
             child: Icon(
               r['kind'] == 'special'
                   ? Icons.campaign_rounded
+                  : r['kind'] == 'one'
+                  ? Icons.person_pin_rounded
+                  : _isClub(r)
+                  ? Icons.forum_rounded
                   : Icons.record_voice_over_rounded,
               color: c,
             ),
@@ -393,7 +1083,7 @@ class _AdminLiveClassesScreenState extends State<AdminLiveClassesScreen>
                       ),
                     ),
                     Text(
-                      '  •  $n inside${mins != null ? '  •  ${mins}m' : ''}${r['mode'] == 'offline' ? '  •  Offline' : ''}',
+                      '  •  ${n == 0 ? 'empty' : '$n inside'}${mins != null ? '  •  ${mins}m' : ''}${r['mode'] == 'offline' ? '  •  Offline' : ''}${_isOne(r) && '${r['slot'] ?? ''}'.isNotEmpty ? '  •  ${r['slot']}' : ''}',
                       style: GoogleFonts.poppins(
                         fontSize: 11,
                         color: _secondary,
@@ -404,18 +1094,37 @@ class _AdminLiveClassesScreenState extends State<AdminLiveClassesScreen>
               ],
             ),
           ),
-          ElevatedButton.icon(
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => _ObserveClassScreen(
-                  room: r['name'].toString(),
-                  title: _title(r),
-                  color: c,
-                  info: Map<String, dynamic>.from(r),
-                ),
+          // ⏹ End: close a class that is still open (e.g. the manager started it and left)
+          IconButton(
+            tooltip: 'End class for everyone',
+            onPressed: () => _endFromList(r),
+            style: IconButton.styleFrom(
+              backgroundColor: n == 0
+                  ? _red.withOpacity(.10)
+                  : Colors.transparent,
+              side: BorderSide(color: _red.withOpacity(.35)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
               ),
             ),
+            icon: const Icon(Icons.stop_rounded, color: _red),
+          ),
+          const SizedBox(width: 8),
+          ElevatedButton.icon(
+            onPressed: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => _ObserveClassScreen(
+                    room: r['name'].toString(),
+                    title: _title(r),
+                    color: c,
+                    info: Map<String, dynamic>.from(r),
+                  ),
+                ),
+              );
+              _afterLeave();
+            },
             style: ElevatedButton.styleFrom(
               backgroundColor: c,
               foregroundColor: Colors.white,
@@ -445,11 +1154,13 @@ class _ObserveClassScreen extends StatefulWidget {
   final Color color;
   final Map<String, dynamic>
   info; // language / stage / section / mode / kind of the class
+  final bool speakNow; // ▶ manager started this class → mic on straight away
   const _ObserveClassScreen({
     required this.room,
     required this.title,
     required this.color,
     this.info = const {},
+    this.speakNow = false,
   });
 
   @override
@@ -501,6 +1212,69 @@ class _ObserveClassScreenState extends State<_ObserveClassScreen> {
     super.dispose();
   }
 
+  List<CallParticipantState> get _others =>
+      (_state?.callParticipants ?? const <CallParticipantState>[])
+          .where((p) => !p.isLocal)
+          .toList();
+
+  /// ⏹ close the class for everyone, then go back
+  Future<void> _endClass() async {
+    if (!await _confirmEnd(context, widget.title, _others.length)) return;
+    final err = await _endRoom(widget.room);
+    if (err != null) return _toast(err, error: true);
+    if (mounted) Navigator.pop(context, true);
+  }
+
+  /// 🚪 Leave. No trainer inside (e.g. the manager started it)? Ask: end the class or keep it open.
+  ///    Before: the room stayed in the list ~5 min after everyone left (LiveKit waits for a reconnect).
+  Future<void> _leave() async {
+    final trainers = _others.where((p) => p.roles.contains('admin')).length;
+    if (_call == null || _ended || trainers > 0) {
+      Navigator.pop(context);
+      return;
+    }
+    final students = _others.length;
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        title: Text(
+          'No trainer in this class',
+          style: GoogleFonts.poppins(fontWeight: FontWeight.w800, color: _text),
+        ),
+        content: Text(
+          students == 0
+              ? 'Nobody else is inside. End the class so it is not shown as live?'
+              : '$students ${students == 1 ? 'student is' : 'students are'} still inside.\n'
+                    'Keep it open if the trainer is coming, or end it now.',
+          style: GoogleFonts.poppins(fontSize: 13, color: _secondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Stay'),
+          ),
+          OutlinedButton(
+            onPressed: () => Navigator.pop(ctx, 'leave'),
+            child: const Text('Leave, keep open'),
+          ),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: _red),
+            onPressed: () => Navigator.pop(ctx, 'end'),
+            icon: const Icon(Icons.stop_circle_rounded, size: 18),
+            label: const Text('End class'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'end') {
+      final err = await _endRoom(widget.room);
+      if (err != null) return _toast(err, error: true);
+    }
+    if (mounted) Navigator.pop(context, choice == 'end');
+  }
+
   void _toast(String t, {bool error = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -512,7 +1286,7 @@ class _ObserveClassScreenState extends State<_ObserveClassScreen> {
     );
   }
 
-  /// 🎙 First tap: ask → become visible + mic ON. Then: mic on / off. "Stop" → hidden again.
+  /// 🎙 First tap: ask → mic ON. Then: mic on / off. "Stop" → listening again.
   Future<void> _startSpeaking() async {
     final ok = await showDialog<bool>(
       context: context,
@@ -523,7 +1297,7 @@ class _ObserveClassScreenState extends State<_ObserveClassScreen> {
           style: GoogleFonts.poppins(fontWeight: FontWeight.w800, fontSize: 17),
         ),
         content: Text(
-          'The trainer and students will HEAR your voice.\n\nYour name and profile stay hidden — you are not shown in their list.',
+          'The trainer and students will HEAR your voice.',
           style: GoogleFonts.poppins(fontSize: 13, height: 1.4),
         ),
         actions: [
@@ -556,7 +1330,7 @@ class _ObserveClassScreenState extends State<_ObserveClassScreen> {
       }
     });
     err == null
-        ? _toast('🎙 Mic on — they hear you, your name stays hidden')
+        ? _toast('🎙 Mic on — they hear you')
         : _toast(err, error: true);
   }
 
@@ -789,6 +1563,26 @@ class _ObserveClassScreenState extends State<_ObserveClassScreen> {
         _state = c.state.value;
         _connecting = false;
       });
+      // ▶ the manager started this class: mic on at once (no question)
+      if (widget.speakNow) {
+        setState(() => _micBusy = true);
+        final err = await c.setObserverSpeaking(true);
+        if (mounted) {
+          setState(() {
+            _micBusy = false;
+            if (err == null) {
+              _speaking = true;
+              _micOn = true;
+            }
+          });
+          _toast(
+            err == null
+                ? '🎙 You are teaching — students hear you. The trainer joins this class when he comes.'
+                : err,
+            error: err != null,
+          );
+        }
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -878,6 +1672,26 @@ class _ObserveClassScreenState extends State<_ObserveClassScreen> {
           ],
         ),
         actions: [
+          if (_call != null && !_ended && !_connecting)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: TextButton.icon(
+                style: TextButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  backgroundColor: _red.withOpacity(.85),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+                onPressed: _endClass,
+                icon: const Icon(Icons.stop_circle_rounded, size: 18),
+                label: Text(
+                  'End class',
+                  style: GoogleFonts.poppins(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
           if (_call != null && !_ended && !_connecting)
             Container(
               margin: const EdgeInsets.only(right: 14),
@@ -1270,7 +2084,7 @@ class _ObserveClassScreenState extends State<_ObserveClassScreen> {
       label: 'Leave',
       bg: _red,
       fg: Colors.white,
-      onTap: () => Navigator.pop(context),
+      onTap: _leave,
     );
 
     return Container(

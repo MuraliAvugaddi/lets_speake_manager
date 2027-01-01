@@ -11,6 +11,7 @@ import 'package:lets_speake_manager/Api/ApiendPoints.dart';
 import 'package:lets_speake_manager/Api/api_headers.dart';
 import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
 import 'package:lets_speake_manager/screens/EnglishStageMergePanel.dart'; // 🔀 English stage merge
+import 'package:lets_speake_manager/screens/ClubMergePanel.dart'; // 🗣 club merge
 import 'package:lets_speake_manager/screens/AdminHindiStageMergeScreen.dart'; // 🔀 Hindi stage merge (same screen now)
 import 'package:lets_speake_manager/Api/stream_names.dart'; // 🧩 A → Stream E1
 
@@ -389,6 +390,8 @@ class _AdminSectionMergeScreenState extends State<AdminSectionMergeScreen> {
                       const SizedBox(height: 18),
                       if (_what == 'hindi')
                         const AdminHindiStageMergeScreen(bodyOnly: true)
+                      else if (_what == 'clubs')
+                        const ClubMergePanel() // 🗣 club trainer absent → club joins another club
                       else if (_what == 'stages') const EnglishStageMergePanel() else ...[
                       if (isDesktop)
                         Row(
@@ -567,7 +570,7 @@ class _AdminSectionMergeScreenState extends State<AdminSectionMergeScreen> {
     }
 
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 760),
+      constraints: const BoxConstraints(maxWidth: 1000),
       child: Container(
         padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(
@@ -581,6 +584,8 @@ class _AdminSectionMergeScreenState extends State<AdminSectionMergeScreen> {
           seg('stages', 'Stages', Icons.layers_rounded, tag: 'English • online / offline'),
           const SizedBox(width: 4),
           seg('hindi', 'Stages', Icons.call_merge_rounded, tag: 'Hindi • all 7'),
+          const SizedBox(width: 4),
+          seg('clubs', 'Clubs', Icons.forum_rounded, tag: 'English + Hindi'),
         ]),
       ),
     );

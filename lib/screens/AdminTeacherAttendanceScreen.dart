@@ -160,6 +160,8 @@ class _AdminTeacherAttendanceScreenState
                 "language": (m['language'] ?? '').toString(),
                 "section": (m['section'] ?? '').toString(),
                 "role": (m['role'] ?? 'teacher').toString(),
+                // 🕐 permissions that day: out 5:00 PM → back 6:20 PM
+                "permissions": m['permissions'] is List ? m['permissions'] : const [],
               };
             })
             .toList();
@@ -1451,6 +1453,19 @@ class _AdminTeacherAttendanceScreenState
                 _shiftLine(teacher['morning'], mode),
                 const SizedBox(height: 4),
                 _shiftLine(teacher['afternoon'], mode),
+                // 🕐 permission (hours out) that day
+                for (final p in (teacher['permissions'] as List? ?? const []).whereType<Map>())
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      '🕐 Permission ${p['outLabel'] ?? ''} → ${p['status'] == 'out' ? 'still out' : p['backLabel'] ?? ''}'
+                      '${'${p['timeText'] ?? ''}'.isNotEmpty ? ' • ${p['timeText']}' : ''}'
+                      '${'${p['reason'] ?? ''}'.isNotEmpty ? ' • ${p['reason']}' : ''}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.poppins(fontSize: 10.5, fontWeight: FontWeight.w600, color: const Color(0xFF7A5AF8)),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -1492,6 +1507,7 @@ class _AdminTeacherAttendanceScreenState
       case 'Partial':
         return const Color(0xFFC78B00);
       case 'Holiday':
+      case 'Leave': // 🌴 manager entered a leave
         return const Color(0xFF7A5AF8);
       case 'Upcoming':
         return secondaryText;
@@ -1524,6 +1540,8 @@ class _AdminTeacherAttendanceScreenState
       detail = parts.join(' • ');
     } else if (status == 'Holiday') {
       detail = _holiday?['title']?.toString() ?? 'Holiday';
+    } else if (status == 'Leave') {
+      detail = '🌴 on leave';
     } else if (status == 'Upcoming') {
       detail = 'starts ${s['start'] ?? ''}';
     } else {

@@ -6,6 +6,7 @@ class StreamNames {
   static String of(dynamic section) {
     final s = (section ?? '').toString().trim().toUpperCase();
     if (s.isEmpty || s == 'NONE' || s == 'ALL') return '';
+    if (s == 'ONETOONE') return '1:1'; // 👤 one-by-one trainer
     final c = s.codeUnitAt(0);
     if (s.length == 1 && c >= 65 && c <= 90) return 'Stream E${c - 64}';
     return 'Stream $s';

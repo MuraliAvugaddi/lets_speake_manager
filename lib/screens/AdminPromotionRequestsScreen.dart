@@ -141,6 +141,25 @@ class _AdminPromotionRequestsScreenState
   String _timing = 'all'; // 🕐 batch timing filter ('all' = every timing)
   String _lang = 'all'; // 🌐 all | English | Hindi
   int _stage = 0; // 🪜 0 = every stage, 1…7 = only that stage's trainers
+  // 🔎 search: trainer name • student name / phone
+  String _tq = '';
+  String _sq = '';
+  final TextEditingController _tqC = TextEditingController();
+  final TextEditingController _sqC = TextEditingController();
+
+  bool _trainerOk(Map g) {
+    final q = _tq.trim().toLowerCase();
+    return q.isEmpty || '${g['trainerName'] ?? ''}'.toLowerCase().contains(q);
+  }
+
+  bool _studentOk(Map x) {
+    final q = _sq.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    final phone = (x['student'] is Map ? '${x['student']['phone'] ?? ''}' : '');
+    return '${x['studentName'] ?? ''}'.toLowerCase().contains(q) || (q.length >= 3 && phone.contains(q));
+  }
+
+  bool get _searching => _tq.trim().isNotEmpty || _sq.trim().isNotEmpty;
   bool _loading = true;
   bool _busy = false;
   Map<String, dynamic> _summary = {};
@@ -171,6 +190,8 @@ class _AdminPromotionRequestsScreenState
 
   @override
   void dispose() {
+    _tqC.dispose();
+    _sqC.dispose();
     _poll?.cancel();
     _stopLive?.call();
     super.dispose();
@@ -217,14 +238,15 @@ class _AdminPromotionRequestsScreenState
   /// trainer group inside the picked language + stage?
   bool _groupOk(Map g) =>
       (_lang == 'all' || '${g['language']}' == _lang) &&
-      (_stage == 0 || _stageOf(g) == _stage);
+      (_stage == 0 || _stageOf(g) == _stage) &&
+      _trainerOk(g); // 🔎 trainer search
 
   /// every row of a trainer group (only the picked language / stage)
   List<Map<String, dynamic>> _rawRows(Map g) => !_groupOk(g)
       ? const []
       : List<Map<String, dynamic>>.from(
           (g['rows'] ?? []).map((x) => Map<String, dynamic>.from(x)),
-        );
+        ).where(_studentOk).toList(); // 🔎 student search
 
   bool _timingOk(Map x) => _timing == 'all' || _timingOf(x) == _timing;
 
@@ -652,6 +674,8 @@ class _AdminPromotionRequestsScreenState
                   _monthBar(),
                 ],
                 const SizedBox(height: 10),
+                _searchBar(), // 🔎 trainer + student search
+                const SizedBox(height: 10),
                 _filterBar(),
                 const SizedBox(height: 10),
                 _decisionChips(),
@@ -807,6 +831,52 @@ class _AdminPromotionRequestsScreenState
 
   /// 🎛 ONE small filter card:
   ///   [All | English | Hindi]   [🪜 Stage 1 ▾]   [🕐 05:30 AM - 07:00 AM ▾]   Clear
+  /// 🔎 two search boxes: trainer name • student name (or phone)
+  Widget _searchBar() {
+    Widget box(TextEditingController c, String hint, IconData icon, String value, void Function(String) set) => TextField(
+          controller: c,
+          onChanged: (v) => setState(() {
+            set(v);
+            _selected.clear();
+            // searching → open the matching trainers so the students show at once
+            _open
+              ..clear()
+              ..addAll(v.trim().isEmpty
+                  ? const <String>[]
+                  : _groups.where((g) => _rowsOf(g).isNotEmpty).map((g) => '${g['key']}'));
+          }),
+          style: GoogleFonts.poppins(fontSize: 13, color: _text),
+          decoration: InputDecoration(
+            isDense: true,
+            filled: true,
+            fillColor: Colors.white,
+            prefixIcon: Icon(icon, size: 20, color: _secondary),
+            hintText: hint,
+            hintStyle: GoogleFonts.poppins(fontSize: 12.5, color: _secondary),
+            suffixIcon: value.isEmpty
+                ? null
+                : IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    onPressed: () => setState(() {
+                      c.clear();
+                      set('');
+                      _open.clear();
+                    }),
+                  ),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: _border)),
+            enabledBorder:
+                OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: _border)),
+          ),
+        );
+    final trainer = box(_tqC, 'Search trainer name', Icons.co_present_rounded, _tq, (v) => _tq = v);
+    final student = box(_sqC, 'Search student name or phone', Icons.person_search_rounded, _sq, (v) => _sq = v);
+    return LayoutBuilder(
+      builder: (_, c) => c.maxWidth < 640
+          ? Column(children: [trainer, const SizedBox(height: 8), student])
+          : Row(children: [Expanded(child: trainer), const SizedBox(width: 10), Expanded(child: student)]),
+    );
+  }
+
   Widget _filterBar() {
     int n({String? lang, int st = -1, String? time}) {
       var c = 0;
@@ -815,7 +885,9 @@ class _AdminPromotionRequestsScreenState
       for (final g in _groups) {
         if (l != 'all' && '${g['language']}' != l) continue;
         if (s != 0 && _stageOf(g) != s) continue;
+        if (!_trainerOk(g)) continue; // 🔎
         for (final x in List.from(g['rows'] ?? [])) {
+          if (!_studentOk(x)) continue; // 🔎
           final tOk = time == null
               ? _timingOk(x)
               : (time == 'all' || _timingOf(x) == time);
@@ -829,7 +901,9 @@ class _AdminPromotionRequestsScreenState
         .where(
           (g) =>
               (_lang == 'all' || '${g['language']}' == _lang) &&
-              (st == 0 || _stageOf(g) == st),
+              (st == 0 || _stageOf(g) == st) &&
+              _trainerOk(g) &&
+              (_sq.trim().isEmpty || List.from(g['rows'] ?? []).any((x) => _studentOk(x))),
         )
         .length;
 
@@ -940,7 +1014,7 @@ class _AdminPromotionRequestsScreenState
     );
 
     final timings = _timings;
-    final anyFilter = _lang != 'all' || _stage != 0 || _timing != 'all';
+    final anyFilter = _lang != 'all' || _stage != 0 || _timing != 'all' || _searching;
 
     return Container(
       padding: const EdgeInsets.all(10),
@@ -1001,6 +1075,10 @@ class _AdminPromotionRequestsScreenState
                 _lang = 'all';
                 _stage = 0;
                 _timing = 'all';
+                _tq = '';
+                _sq = '';
+                _tqC.clear();
+                _sqC.clear();
               }),
               icon: const Icon(Icons.close_rounded, size: 16),
               label: Text(
@@ -1032,7 +1110,8 @@ class _AdminPromotionRequestsScreenState
       if (_status == 'pending' &&
           _timing == 'all' &&
           _stage == 0 &&
-          _lang == 'all')
+          _lang == 'all' &&
+          !_searching)
         return (_summary[k == 'all' ? 'total' : k] ?? 0) as int;
       var n = 0;
       for (final g in _groups) {

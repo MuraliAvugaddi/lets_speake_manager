@@ -11,8 +11,6 @@ import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
 import 'package:lets_speake_manager/Api/stream_names.dart'; // 🧩 A → Stream E1
 import 'package:lets_speake_manager/screens/AdminTestDraftsScreen.dart'; // ✍️ "Trainer tests" tab
 
-
-
 class AdminTestManageScreen extends StatefulWidget {
   const AdminTestManageScreen({super.key});
 
@@ -41,7 +39,8 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
   late String selectedLanguage;
   late String selectedStage;
 
-  int selectedTab = 0; // 0 create • 1 results • 2 trainer tests
+  int selectedTab =
+      2; // 0 create • 1 results • 2 trainer tests (first tab → opens first)
   String rMode = 'All'; // results: All | Online | Offline
   int? correctOption;
   bool isUploading = false;
@@ -94,7 +93,9 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
     if (mounted) setState(() => liveTest = null);
     try {
       final res = await http.get(
-        Uri.parse('${ApiEndpoints.baseUrl}/test/admin/get-test?language=$selectedLanguage&stage=$selectedStage'),
+        Uri.parse(
+          '${ApiEndpoints.baseUrl}/test/admin/get-test?language=$selectedLanguage&stage=$selectedStage',
+        ),
         headers: ApiHeaders.auth(),
       );
       if (!mounted) return;
@@ -103,7 +104,8 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
         setState(() {
           liveTest = data;
           if (data['exists'] == true) {
-            durationMinutes = int.tryParse('${data['durationMinutes'] ?? 25}') ?? 25;
+            durationMinutes =
+                int.tryParse('${data['durationMinutes'] ?? 25}') ?? 25;
           }
         });
       } else {
@@ -121,15 +123,27 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
       final res = await http.post(
         Uri.parse('${ApiEndpoints.baseUrl}/test/admin/test-active'),
         headers: ApiHeaders.json(),
-        body: jsonEncode({'language': selectedLanguage, 'stage': selectedStage, 'isActive': active}),
+        body: jsonEncode({
+          'language': selectedLanguage,
+          'stage': selectedStage,
+          'isActive': active,
+        }),
       );
       if (res.statusCode == 200) {
-        _showMessage(active ? 'Test is live' : 'Test paused',
-            active ? 'Students can take it now.' : 'Students can\'t start it until you resume. Results are kept.',
-            color: active ? success : warning);
+        _showMessage(
+          active ? 'Test is live' : 'Test paused',
+          active
+              ? 'Students can take it now.'
+              : 'Students can\'t start it until you resume. Results are kept.',
+          color: active ? success : warning,
+        );
         await fetchLiveTest();
       } else {
-        _showMessage('Could not change', 'Server error (${res.statusCode}).', color: error);
+        _showMessage(
+          'Could not change',
+          'Server error (${res.statusCode}).',
+          color: error,
+        );
       }
     } catch (_) {
       _showMessage('Connection error', 'Please try again.', color: error);
@@ -142,7 +156,9 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
     final qs = List<dynamic>.from(liveTest?['questions'] ?? const []);
     Get.bottomSheet(
       Container(
-        constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.85),
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.85,
+        ),
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
         decoration: const BoxDecoration(
           color: surface,
@@ -156,12 +172,21 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
               child: Container(
                 width: 40,
                 height: 4,
-                decoration: BoxDecoration(color: border, borderRadius: BorderRadius.circular(4)),
+                decoration: BoxDecoration(
+                  color: border,
+                  borderRadius: BorderRadius.circular(4),
+                ),
               ),
             ),
             const SizedBox(height: 12),
-            Text('$selectedLanguage • ${_stageLabel(selectedStage)} — ${qs.length} questions',
-                style: GoogleFonts.poppins(color: text, fontSize: 15, fontWeight: FontWeight.w800)),
+            Text(
+              '$selectedLanguage • ${_stageLabel(selectedStage)} — ${qs.length} questions',
+              style: GoogleFonts.poppins(
+                color: text,
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
             const SizedBox(height: 10),
             Flexible(
               child: ListView.builder(
@@ -186,12 +211,22 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(11),
-      decoration: BoxDecoration(color: soft, borderRadius: BorderRadius.circular(12), border: Border.all(color: border)),
+      decoration: BoxDecoration(
+        color: soft,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: border),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('${index + 1}. ${question['questionText'] ?? ''}',
-              style: GoogleFonts.poppins(color: text, fontSize: 11.5, fontWeight: FontWeight.w700)),
+          Text(
+            '${index + 1}. ${question['questionText'] ?? ''}',
+            style: GoogleFonts.poppins(
+              color: text,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
           const SizedBox(height: 6),
           ...List.generate(options.length, (o) {
             final ok = o == correct;
@@ -199,13 +234,23 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
               padding: const EdgeInsets.only(top: 3),
               child: Row(
                 children: [
-                  Icon(ok ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                      size: 14, color: ok ? success : secondary),
+                  Icon(
+                    ok
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    size: 14,
+                    color: ok ? success : secondary,
+                  ),
                   const SizedBox(width: 6),
                   Expanded(
-                    child: Text('${options[o]}',
-                        style: GoogleFonts.poppins(
-                            color: ok ? success : text, fontSize: 10.5, fontWeight: ok ? FontWeight.w700 : FontWeight.w500)),
+                    child: Text(
+                      '${options[o]}',
+                      style: GoogleFonts.poppins(
+                        color: ok ? success : text,
+                        fontSize: 10.5,
+                        fontWeight: ok ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -219,7 +264,20 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
   String _shortDate(dynamic iso) {
     final d = DateTime.tryParse('${iso ?? ''}')?.toLocal();
     if (d == null) return '';
-    const m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const m = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
     final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
     return '${d.day} ${m[d.month - 1]}, $h:${d.minute.toString().padLeft(2, '0')} ${d.hour >= 12 ? 'PM' : 'AM'}';
   }
@@ -230,7 +288,13 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
     if (t == null) {
       return _card(
         padding: const EdgeInsets.symmetric(vertical: 22),
-        child: const Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: navy))),
+        child: const Center(
+          child: SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2, color: navy),
+          ),
+        ),
       );
     }
     final exists = t['exists'] == true;
@@ -250,9 +314,19 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
               Container(
                 width: 38,
                 height: 38,
-                decoration: BoxDecoration(color: c.withAlpha(30), borderRadius: BorderRadius.circular(11)),
-                child: Icon(!exists ? Icons.inbox_rounded : (active ? Icons.wifi_tethering_rounded : Icons.pause_circle_rounded),
-                    color: c, size: 20),
+                decoration: BoxDecoration(
+                  color: c.withAlpha(30),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(
+                  !exists
+                      ? Icons.inbox_rounded
+                      : (active
+                            ? Icons.wifi_tethering_rounded
+                            : Icons.pause_circle_rounded),
+                  color: c,
+                  size: 20,
+                ),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -263,25 +337,47 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
                       !exists
                           ? 'No test for ${_stageLabel(selectedStage)} yet'
                           : active
-                              ? 'Live for students'
-                              : 'Paused — students can\'t start it',
-                      style: GoogleFonts.poppins(color: text, fontSize: 13, fontWeight: FontWeight.w800),
+                          ? 'Live for students'
+                          : 'Paused — students can\'t start it',
+                      style: GoogleFonts.poppins(
+                        color: text,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                     Text(
                       !exists
-                          ? (kept > 0 ? '$kept old results are saved. Publish a test below.' : 'Add questions below and publish.')
+                          ? (kept > 0
+                                ? '$kept old results are saved. Publish a test below.'
+                                : 'Add questions below and publish.')
                           : '$qCount questions • $durationMinutes min • published ${_shortDate(t['publishedAt'])}',
-                      style: GoogleFonts.poppins(color: secondary, fontSize: 10, height: 1.35),
+                      style: GoogleFonts.poppins(
+                        color: secondary,
+                        fontSize: 10,
+                        height: 1.35,
+                      ),
                     ),
                   ],
                 ),
               ),
               if (exists)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                  decoration: BoxDecoration(color: soft, borderRadius: BorderRadius.circular(20)),
-                  child: Text('$submissions done',
-                      style: GoogleFonts.poppins(color: navy, fontSize: 10, fontWeight: FontWeight.w800)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: soft,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    '$submissions done',
+                    style: GoogleFonts.poppins(
+                      color: navy,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                 ),
             ],
           ),
@@ -291,14 +387,24 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                _smallAction(Icons.visibility_rounded, 'View questions', navy, showLiveQuestions),
+                _smallAction(
+                  Icons.visibility_rounded,
+                  'View questions',
+                  navy,
+                  showLiveQuestions,
+                ),
                 _smallAction(
                   active ? Icons.pause_rounded : Icons.play_arrow_rounded,
                   togglingActive ? 'Saving…' : (active ? 'Pause' : 'Resume'),
                   active ? warning : success,
                   togglingActive ? null : () => toggleActive(!active),
                 ),
-                _smallAction(Icons.delete_outline_rounded, 'Delete test', error, deleteTest),
+                _smallAction(
+                  Icons.delete_outline_rounded,
+                  'Delete test',
+                  error,
+                  deleteTest,
+                ),
               ],
             ),
           ],
@@ -307,17 +413,25 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
     );
   }
 
-  Widget _smallAction(IconData icon, String label, Color color, VoidCallback? onTap) => OutlinedButton.icon(
-        onPressed: onTap,
-        icon: Icon(icon, size: 16),
-        label: Text(label, style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.w700)),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: color,
-          side: BorderSide(color: color.withAlpha(90)),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        ),
-      );
+  Widget _smallAction(
+    IconData icon,
+    String label,
+    Color color,
+    VoidCallback? onTap,
+  ) => OutlinedButton.icon(
+    onPressed: onTap,
+    icon: Icon(icon, size: 16),
+    label: Text(
+      label,
+      style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.w700),
+    ),
+    style: OutlinedButton.styleFrom(
+      foregroundColor: color,
+      side: BorderSide(color: color.withAlpha(90)),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    ),
+  );
 
   @override
   void dispose() {
@@ -374,19 +488,38 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
       final ok = await Get.dialog<bool>(
         AlertDialog(
           backgroundColor: surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          title: Text('Replace the current test?',
-              style: GoogleFonts.poppins(color: text, fontSize: 16, fontWeight: FontWeight.w700)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          title: Text(
+            'Replace the current test?',
+            style: GoogleFonts.poppins(
+              color: text,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
           content: Text(
             'The ${(liveTest?['questions'] as List?)?.length ?? 0}-question test will be replaced by these ${questionsList.length} questions.\n\n'
             '• All students can take the new test\n• Old results stay saved',
-            style: GoogleFonts.poppins(color: secondary, fontSize: 12, height: 1.5),
+            style: GoogleFonts.poppins(
+              color: secondary,
+              fontSize: 12,
+              height: 1.5,
+            ),
           ),
           actions: [
-            TextButton(onPressed: () => Get.back(result: false), child: const Text('Cancel')),
+            TextButton(
+              onPressed: () => Get.back(result: false),
+              child: const Text('Cancel'),
+            ),
             ElevatedButton(
               onPressed: () => Get.back(result: true),
-              style: ElevatedButton.styleFrom(backgroundColor: navy, foregroundColor: Colors.white, elevation: 0),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: navy,
+                foregroundColor: Colors.white,
+                elevation: 0,
+              ),
               child: const Text('Replace & publish'),
             ),
           ],
@@ -482,7 +615,8 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
             String kept = '';
             try {
               final d = jsonDecode(response.body);
-              if (d is Map && d['resultsKept'] != null) kept = ' ${d['resultsKept']} results kept.';
+              if (d is Map && d['resultsKept'] != null)
+                kept = ' ${d['resultsKept']} results kept.';
             } catch (_) {}
             _showMessage(
               'Test deleted',
@@ -640,7 +774,9 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
     }
     final q = rSearch.trim().toLowerCase();
     if (q.isNotEmpty) {
-      final name = (item['userName'] ?? item['name'] ?? '').toString().toLowerCase();
+      final name = (item['userName'] ?? item['name'] ?? '')
+          .toString()
+          .toLowerCase();
       final phone = (item['userPhone'] ?? item['phone'] ?? '').toString();
       if (!name.contains(q) && !phone.contains(q)) return false;
     }
@@ -654,9 +790,9 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
       (rSearch.trim().isNotEmpty ? 1 : 0);
 
   List<dynamic> _getFilteredResults(String requestedType) {
-    final list = _getTypeResults(requestedType)
-        .where((e) => e is Map && _passesResultFilters(e))
-        .toList();
+    final list = _getTypeResults(
+      requestedType,
+    ).where((e) => e is Map && _passesResultFilters(e)).toList();
     if (rSort == 'Highest') {
       list.sort((a, b) => _pct(b).compareTo(_pct(a)));
     } else if (rSort == 'Lowest') {
@@ -793,8 +929,12 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
                           )
                         : Padding(
                             key: const ValueKey('trainer-tests'),
-                            padding: EdgeInsets.fromLTRB(isDesktop ? 28 : (isTablet ? 20 : 12), 10,
-                                isDesktop ? 28 : (isTablet ? 20 : 12), 0),
+                            padding: EdgeInsets.fromLTRB(
+                              isDesktop ? 28 : (isTablet ? 20 : 12),
+                              10,
+                              isDesktop ? 28 : (isTablet ? 20 : 12),
+                              0,
+                            ),
                             child: const AdminTestDraftsScreen(bodyOnly: true),
                           ),
                   ),
@@ -859,7 +999,7 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
     );
   }
 
-  /// [ ✍️ Create & Publish | 📊 Student Results | 👩‍🏫 Trainer tests ] — one small pill
+  /// [ 👩‍🏫 Trainer tests | 📊 Student Results | ✍️ Create & Publish ] — one small pill
   Widget _buildTabs() {
     Widget seg(int index, IconData icon, String label, Color c) {
       final on = selectedTab == index;
@@ -873,13 +1013,25 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
           duration: const Duration(milliseconds: 160),
           height: 36,
           padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: BoxDecoration(color: on ? c : Colors.transparent, borderRadius: BorderRadius.circular(10)),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 17, color: on ? Colors.white : navy),
-            const SizedBox(width: 7),
-            Text(label,
-                style: GoogleFonts.poppins(fontSize: 12.5, fontWeight: FontWeight.w700, color: on ? Colors.white : text)),
-          ]),
+          decoration: BoxDecoration(
+            color: on ? c : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 17, color: on ? Colors.white : navy),
+              const SizedBox(width: 7),
+              Text(
+                label,
+                style: GoogleFonts.poppins(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: on ? Colors.white : text,
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -895,11 +1047,20 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
             borderRadius: BorderRadius.circular(13),
             border: Border.all(color: border),
           ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            seg(0, Icons.edit_note_rounded, 'Create & Publish', navy),
-            seg(1, Icons.bar_chart_rounded, 'Student Results', navy),
-            seg(2, Icons.rate_review_outlined, 'Trainer tests', const Color(0xFF7A5AF8)),
-          ]),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // order (owner asked): Trainer tests → Student Results → Create & Publish
+              seg(
+                2,
+                Icons.rate_review_outlined,
+                'Trainer tests',
+                const Color(0xFF7A5AF8),
+              ),
+              seg(1, Icons.bar_chart_rounded, 'Student Results', navy),
+              seg(0, Icons.edit_note_rounded, 'Create & Publish', navy),
+            ],
+          ),
         ),
       ),
     );
@@ -1000,12 +1161,33 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
               const SizedBox(width: 4),
               DropdownButtonHideUnderline(
                 child: DropdownButton<int>(
-                  value: const [10, 15, 20, 25, 30, 40, 45, 60].contains(durationMinutes) ? durationMinutes : 25,
+                  value:
+                      const [
+                        10,
+                        15,
+                        20,
+                        25,
+                        30,
+                        40,
+                        45,
+                        60,
+                      ].contains(durationMinutes)
+                      ? durationMinutes
+                      : 25,
                   isDense: true,
                   dropdownColor: surface,
-                  style: GoogleFonts.poppins(color: text, fontSize: 11, fontWeight: FontWeight.w700),
+                  style: GoogleFonts.poppins(
+                    color: text,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
                   items: const [10, 15, 20, 25, 30, 40, 45, 60]
-                      .map((m) => DropdownMenuItem<int>(value: m, child: Text('$m min')))
+                      .map(
+                        (m) => DropdownMenuItem<int>(
+                          value: m,
+                          child: Text('$m min'),
+                        ),
+                      )
                       .toList(),
                   onChanged: (v) {
                     if (v != null) setState(() => durationMinutes = v);
@@ -1409,16 +1591,14 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
     );
   }
 
-
-  Widget _buildResultsPage({
-    required bool isDesktop,
-    required bool isTablet,
-  }) {
+  Widget _buildResultsPage({required bool isDesktop, required bool isTablet}) {
     final online = _getFilteredResults('online');
     final offline = _getFilteredResults('offline');
     final all = <Map<String, dynamic>>[
-      for (final r in online) {...Map<String, dynamic>.from(r as Map), '_mode': 'Online'},
-      for (final r in offline) {...Map<String, dynamic>.from(r as Map), '_mode': 'Offline'},
+      for (final r in online)
+        {...Map<String, dynamic>.from(r as Map), '_mode': 'Online'},
+      for (final r in offline)
+        {...Map<String, dynamic>.from(r as Map), '_mode': 'Offline'},
     ];
     if (rSort == 'Highest') {
       all.sort((a, b) => _pct(b).compareTo(_pct(a)));
@@ -1431,9 +1611,13 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
         return db.compareTo(da);
       });
     }
-    final shown = rMode == 'All' ? all : all.where((r) => r['_mode'] == rMode).toList();
+    final shown = rMode == 'All'
+        ? all
+        : all.where((r) => r['_mode'] == rMode).toList();
     final passed = all.where((r) => _pct(r) >= 50).length;
-    final avg = all.isEmpty ? null : (all.map(_pct).reduce((a, b) => a + b) / all.length).round();
+    final avg = all.isEmpty
+        ? null
+        : (all.map(_pct).reduce((a, b) => a + b) / all.length).round();
     final pad = isDesktop ? 28.0 : (isTablet ? 20.0 : 12.0);
 
     return RefreshIndicator(
@@ -1442,7 +1626,9 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
       onRefresh: fetchResults,
       child: SingleChildScrollView(
         key: const ValueKey('results-page'),
-        physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
         padding: EdgeInsets.fromLTRB(pad, 10, pad, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1468,17 +1654,43 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
   }
 
   // 🔹 small stat box
-  Widget _rStat(String value, String label, Color c, IconData icon) => Container(
+  Widget _rStat(String value, String label, Color c, IconData icon) =>
+      Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        decoration: BoxDecoration(color: c.withAlpha(18), borderRadius: BorderRadius.circular(12)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 17, color: c),
-          const SizedBox(width: 8),
-          Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Text(value, style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w800, color: text, height: 1.1)),
-            Text(label, style: GoogleFonts.poppins(fontSize: 10.5, fontWeight: FontWeight.w600, color: secondary)),
-          ]),
-        ]),
+        decoration: BoxDecoration(
+          color: c.withAlpha(18),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 17, color: c),
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  value,
+                  style: GoogleFonts.poppins(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: text,
+                    height: 1.1,
+                  ),
+                ),
+                Text(
+                  label,
+                  style: GoogleFonts.poppins(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: secondary,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       );
 
   Widget _modePick(String m, int n) {
@@ -1490,9 +1702,18 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(color: on ? c : Colors.transparent, borderRadius: BorderRadius.circular(9)),
-        child: Text('$m  $n',
-            style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: on ? Colors.white : text)),
+        decoration: BoxDecoration(
+          color: on ? c : Colors.transparent,
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Text(
+          '$m  $n',
+          style: GoogleFonts.poppins(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: on ? Colors.white : text,
+          ),
+        ),
       ),
     );
   }
@@ -1507,106 +1728,194 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
   }) {
     return _card(
       padding: const EdgeInsets.all(14),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        LayoutBuilder(builder: (context, c) {
-          final title = Row(mainAxisSize: MainAxisSize.min, children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(colors: [deepNavy, blue]),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(Icons.bar_chart_rounded, color: Colors.white, size: 19),
-            ),
-            const SizedBox(width: 10),
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Test results', style: GoogleFonts.poppins(fontSize: 14.5, fontWeight: FontWeight.w800, color: text)),
-              Text('$selectedLanguage • ${_stageLabel(selectedStage)}',
-                  style: GoogleFonts.poppins(fontSize: 11.5, color: secondary)),
-            ]),
-          ]);
-          final selectors = SizedBox(
-            width: c.maxWidth < 620 ? c.maxWidth : 380,
-            child: Row(children: [
-              Expanded(
-                child: _dropdown(
-                  label: 'Language',
-                  value: selectedLanguage,
-                  icon: Icons.translate_rounded,
-                  items: const ['English', 'Hindi'],
-                  onChanged: _changeLanguage,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          LayoutBuilder(
+            builder: (context, c) {
+              final title = Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(colors: [deepNavy, blue]),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.bar_chart_rounded,
+                      color: Colors.white,
+                      size: 19,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Test results',
+                        style: GoogleFonts.poppins(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w800,
+                          color: text,
+                        ),
+                      ),
+                      Text(
+                        '$selectedLanguage • ${_stageLabel(selectedStage)}',
+                        style: GoogleFonts.poppins(
+                          fontSize: 11.5,
+                          color: secondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              );
+              final selectors = SizedBox(
+                width: c.maxWidth < 620 ? c.maxWidth : 380,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _dropdown(
+                        label: 'Language',
+                        value: selectedLanguage,
+                        icon: Icons.translate_rounded,
+                        items: const ['English', 'Hindi'],
+                        onChanged: _changeLanguage,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _dropdown(
+                        label: 'Stage',
+                        value: selectedStage,
+                        icon: Icons.layers_rounded,
+                        items: allStages,
+                        display: _stageLabel,
+                        onChanged: _changeStage,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _dropdown(
-                  label: 'Stage',
-                  value: selectedStage,
-                  icon: Icons.layers_rounded,
-                  items: allStages,
-                  display: _stageLabel,
-                  onChanged: _changeStage,
-                ),
-              ),
-            ]),
-          );
-          if (c.maxWidth < 620) {
-            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [title, const SizedBox(height: 10), selectors]);
-          }
-          return Row(children: [title, const Spacer(), selectors]);
-        }),
-        const SizedBox(height: 12),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          _rStat('$total', 'Submitted', navy, Icons.groups_rounded),
-          _rStat('$passed', 'Passed (50%+)', success, Icons.verified_rounded),
-          _rStat('${total - passed}', 'Below 50%', error, Icons.trending_down_rounded),
-          _rStat(avg == null ? '—' : '$avg%', 'Average score', const Color(0xFF7A5AF8), Icons.speed_rounded),
-        ]),
-        const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Divider(height: 1, color: border)),
-        Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(color: soft, borderRadius: BorderRadius.circular(12), border: Border.all(color: border)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              _modePick('All', total),
-              _modePick('Online', online),
-              _modePick('Offline', offline),
-            ]),
+              );
+              if (c.maxWidth < 620) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [title, const SizedBox(height: 10), selectors],
+                );
+              }
+              return Row(children: [title, const Spacer(), selectors]);
+            },
           ),
-          _resultFilterRow(),
-        ]),
-      ]),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _rStat('$total', 'Submitted', navy, Icons.groups_rounded),
+              _rStat(
+                '$passed',
+                'Passed (50%+)',
+                success,
+                Icons.verified_rounded,
+              ),
+              _rStat(
+                '${total - passed}',
+                'Below 50%',
+                error,
+                Icons.trending_down_rounded,
+              ),
+              _rStat(
+                avg == null ? '—' : '$avg%',
+                'Average score',
+                const Color(0xFF7A5AF8),
+                Icons.speed_rounded,
+              ),
+            ],
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Divider(height: 1, color: border),
+          ),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: soft,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: border),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _modePick('All', total),
+                    _modePick('Online', online),
+                    _modePick('Offline', offline),
+                  ],
+                ),
+              ),
+              _resultFilterRow(),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
   /// 📋 results as a clean table (laptop) or compact rows (phone)
   Widget _resultsTable(List<Map<String, dynamic>> list, {required bool wide}) {
-    TextStyle head() => GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.w700, color: secondary);
+    TextStyle head() => GoogleFonts.poppins(
+      fontSize: 11,
+      fontWeight: FontWeight.w700,
+      color: secondary,
+    );
     return _card(
       padding: EdgeInsets.zero,
-      child: Column(children: [
-        if (wide)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            decoration: const BoxDecoration(
-              color: soft,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(17)),
+      child: Column(
+        children: [
+          if (wide)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              decoration: const BoxDecoration(
+                color: soft,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(17)),
+              ),
+              child: Row(
+                children: [
+                  SizedBox(width: 34, child: Text('#', style: head())),
+                  Expanded(flex: 4, child: Text('Student', style: head())),
+                  SizedBox(width: 90, child: Text('Class', style: head())),
+                  Expanded(flex: 3, child: Text('Score', style: head())),
+                  SizedBox(
+                    width: 92,
+                    child: Text(
+                      'Result',
+                      style: head(),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  SizedBox(
+                    width: 92,
+                    child: Text(
+                      'When',
+                      style: head(),
+                      textAlign: TextAlign.right,
+                    ),
+                  ),
+                ],
+              ),
             ),
-            child: Row(children: [
-              SizedBox(width: 34, child: Text('#', style: head())),
-              Expanded(flex: 4, child: Text('Student', style: head())),
-              SizedBox(width: 90, child: Text('Class', style: head())),
-              Expanded(flex: 3, child: Text('Score', style: head())),
-              SizedBox(width: 92, child: Text('Result', style: head(), textAlign: TextAlign.center)),
-              SizedBox(width: 92, child: Text('When', style: head(), textAlign: TextAlign.right)),
-            ]),
-          ),
-        for (int i = 0; i < list.length; i++) ...[
-          if (i > 0 || !wide) const Divider(height: 1, color: border),
-          _resultRow(i + 1, list[i], wide: wide),
+          for (int i = 0; i < list.length; i++) ...[
+            if (i > 0 || !wide) const Divider(height: 1, color: border),
+            _resultRow(i + 1, list[i], wide: wide),
+          ],
         ],
-      ]),
+      ),
     );
   }
 
@@ -1629,84 +1938,179 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
     final avatar = CircleAvatar(
       radius: 17,
       backgroundColor: mc.withAlpha(28),
-      child: Text(name.trim().isEmpty ? 'U' : name.trim()[0].toUpperCase(),
-          style: GoogleFonts.poppins(color: mc, fontSize: 13, fontWeight: FontWeight.w800)),
-    );
-    final who = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w700, color: text)),
-      Text([if (phone.isNotEmpty) phone, if (stream.isNotEmpty) stream].join(' • '),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: GoogleFonts.poppins(fontSize: 11, color: secondary)),
-    ]);
-    final bar = Row(children: [
-      Expanded(
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(6),
-          child: LinearProgressIndicator(
-            value: pct / 100,
-            minHeight: 7,
-            backgroundColor: const Color(0xFFE7EEF3),
-            valueColor: AlwaysStoppedAnimation(rc),
-          ),
+      child: Text(
+        name.trim().isEmpty ? 'U' : name.trim()[0].toUpperCase(),
+        style: GoogleFonts.poppins(
+          color: mc,
+          fontSize: 13,
+          fontWeight: FontWeight.w800,
         ),
       ),
-      const SizedBox(width: 8),
-      Text('$score/$total', style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: text)),
-    ]);
+    );
+    final who = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: GoogleFonts.poppins(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: text,
+          ),
+        ),
+        Text(
+          [
+            if (phone.isNotEmpty) phone,
+            if (stream.isNotEmpty) stream,
+          ].join(' • '),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: GoogleFonts.poppins(fontSize: 11, color: secondary),
+        ),
+      ],
+    );
+    final bar = Row(
+      children: [
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              value: pct / 100,
+              minHeight: 7,
+              backgroundColor: const Color(0xFFE7EEF3),
+              valueColor: AlwaysStoppedAnimation(rc),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          '$score/$total',
+          style: GoogleFonts.poppins(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: text,
+          ),
+        ),
+      ],
+    );
     final badge = Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(color: rc.withAlpha(22), borderRadius: BorderRadius.circular(20)),
-      child: Text('$pct% ${ok ? '✓' : '✗'}',
-          textAlign: TextAlign.center,
-          style: GoogleFonts.poppins(fontSize: 11.5, fontWeight: FontWeight.w800, color: rc)),
+      decoration: BoxDecoration(
+        color: rc.withAlpha(22),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        '$pct% ${ok ? '✓' : '✗'}',
+        textAlign: TextAlign.center,
+        style: GoogleFonts.poppins(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w800,
+          color: rc,
+        ),
+      ),
     );
     final modeTag = Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(color: mc.withAlpha(22), borderRadius: BorderRadius.circular(6)),
-      child: Text(mode, style: GoogleFonts.poppins(fontSize: 10.5, fontWeight: FontWeight.w700, color: mc)),
+      decoration: BoxDecoration(
+        color: mc.withAlpha(22),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        mode,
+        style: GoogleFonts.poppins(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
+          color: mc,
+        ),
+      ),
     );
 
     if (wide) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: Row(children: [
-          SizedBox(width: 34, child: Text('$n', style: GoogleFonts.poppins(fontSize: 12, color: secondary))),
-          Expanded(flex: 4, child: Row(children: [avatar, const SizedBox(width: 10), Expanded(child: who)])),
-          SizedBox(width: 90, child: Align(alignment: Alignment.centerLeft, child: modeTag)),
-          Expanded(flex: 3, child: Padding(padding: const EdgeInsets.only(right: 16), child: bar)),
-          SizedBox(width: 92, child: Center(child: badge)),
-          SizedBox(
+        child: Row(
+          children: [
+            SizedBox(
+              width: 34,
+              child: Text(
+                '$n',
+                style: GoogleFonts.poppins(fontSize: 12, color: secondary),
+              ),
+            ),
+            Expanded(
+              flex: 4,
+              child: Row(
+                children: [
+                  avatar,
+                  const SizedBox(width: 10),
+                  Expanded(child: who),
+                ],
+              ),
+            ),
+            SizedBox(
+              width: 90,
+              child: Align(alignment: Alignment.centerLeft, child: modeTag),
+            ),
+            Expanded(
+              flex: 3,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 16),
+                child: bar,
+              ),
+            ),
+            SizedBox(width: 92, child: Center(child: badge)),
+            SizedBox(
               width: 92,
-              child: Text(whenText, textAlign: TextAlign.right, style: GoogleFonts.poppins(fontSize: 11.5, color: secondary))),
-        ]),
+              child: Text(
+                whenText,
+                textAlign: TextAlign.right,
+                style: GoogleFonts.poppins(fontSize: 11.5, color: secondary),
+              ),
+            ),
+          ],
+        ),
       );
     }
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      child: Row(children: [
-        avatar,
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            who,
-            const SizedBox(height: 6),
-            Row(children: [modeTag, const SizedBox(width: 8), Expanded(child: bar)]),
-          ]),
-        ),
-        const SizedBox(width: 10),
-        badge,
-      ]),
+      child: Row(
+        children: [
+          avatar,
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                who,
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    modeTag,
+                    const SizedBox(width: 8),
+                    Expanded(child: bar),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          badge,
+        ],
+      ),
     );
   }
 
   // 🔎 search + stream + score + date + sort
   Widget _resultFilterRow() {
-    Widget menu(String label, String value, List<String> items, ValueChanged<String> pick,
-        {String Function(String)? show}) {
+    Widget menu(
+      String label,
+      String value,
+      List<String> items,
+      ValueChanged<String> pick, {
+      String Function(String)? show,
+    }) {
       final on = value != items.first;
       return PopupMenuButton<String>(
         tooltip: label,
@@ -1742,7 +2146,11 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
                   color: on ? Colors.white : text,
                 ),
               ),
-              Icon(Icons.arrow_drop_down_rounded, size: 18, color: on ? Colors.white : secondary),
+              Icon(
+                Icons.arrow_drop_down_rounded,
+                size: 18,
+                color: on ? Colors.white : secondary,
+              ),
             ],
           ),
         ),
@@ -1763,7 +2171,11 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
             decoration: InputDecoration(
               hintText: 'Search name or phone',
               hintStyle: GoogleFonts.poppins(fontSize: 11.5, color: secondary),
-              prefixIcon: const Icon(Icons.search_rounded, size: 18, color: secondary),
+              prefixIcon: const Icon(
+                Icons.search_rounded,
+                size: 18,
+                color: secondary,
+              ),
               filled: true,
               fillColor: soft,
               contentPadding: EdgeInsets.zero,
@@ -1779,14 +2191,39 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
           ),
         ),
         if (selectedLanguage == 'English')
-          menu('Stream', rStream, const ['All', 'A', 'B', 'C', 'D', 'E'], (v) => rStream = v,
-              show: (v) => v == 'All' ? 'All streams' : StreamNames.of(v)),
-        menu('Score', rScore, const ['All', 'Passed', 'Failed'], (v) => rScore = v,
-            show: (v) => v == 'All' ? 'All scores' : (v == 'Passed' ? 'Passed (50%+)' : 'Failed (below 50%)')),
-        menu('Date', rDate, const ['All', 'Today', '7 days', '30 days'], (v) => rDate = v,
-            show: (v) => v == 'All' ? 'Any date' : (v == 'Today' ? 'Today' : 'Last $v')),
-        menu('Sort', rSort, const ['Newest', 'Highest', 'Lowest'], (v) => rSort = v,
-            show: (v) => v == 'Newest' ? 'Newest first' : (v == 'Highest' ? 'Highest score' : 'Lowest score')),
+          menu(
+            'Stream',
+            rStream,
+            const ['All', 'A', 'B', 'C', 'D', 'E'],
+            (v) => rStream = v,
+            show: (v) => v == 'All' ? 'All streams' : StreamNames.of(v),
+          ),
+        menu(
+          'Score',
+          rScore,
+          const ['All', 'Passed', 'Failed'],
+          (v) => rScore = v,
+          show: (v) => v == 'All'
+              ? 'All scores'
+              : (v == 'Passed' ? 'Passed (50%+)' : 'Failed (below 50%)'),
+        ),
+        menu(
+          'Date',
+          rDate,
+          const ['All', 'Today', '7 days', '30 days'],
+          (v) => rDate = v,
+          show: (v) =>
+              v == 'All' ? 'Any date' : (v == 'Today' ? 'Today' : 'Last $v'),
+        ),
+        menu(
+          'Sort',
+          rSort,
+          const ['Newest', 'Highest', 'Lowest'],
+          (v) => rSort = v,
+          show: (v) => v == 'Newest'
+              ? 'Newest first'
+              : (v == 'Highest' ? 'Highest score' : 'Lowest score'),
+        ),
         if (_activeResultFilters > 0)
           TextButton(
             onPressed: () => setState(() {
@@ -1794,7 +2231,14 @@ class _AdminTestManageScreenState extends State<AdminTestManageScreen> {
               rScore = 'All';
               rDate = 'All';
             }),
-            child: Text('Clear', style: GoogleFonts.poppins(fontSize: 11.5, color: error, fontWeight: FontWeight.w600)),
+            child: Text(
+              'Clear',
+              style: GoogleFonts.poppins(
+                fontSize: 11.5,
+                color: error,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
       ],
     );

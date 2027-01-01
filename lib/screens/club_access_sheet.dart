@@ -7,7 +7,7 @@ import 'package:lets_speake_manager/Api/ApiendPoints.dart';
 import 'package:lets_speake_manager/Api/api_headers.dart';
 
 // =====================================================================
-// 🗣 CLUB ACCESS — give a student access to a club (Stage 1–5)
+// 🗣 CLUB ACCESS — give a student access to a club (Stage 1–7)
 //   Only students with access see the club in their app. They get a
 //   notification when access is given.
 //   POST   /api/clubs/access            { userId, language, stage, note }
@@ -326,12 +326,12 @@ class _ClubAccessSheetState extends State<_ClubAccessSheet> {
                       ),
                     _label('Which club stage?'),
                     Row(
-                      children: List.generate(5, (i) {
+                      children: List.generate(7, (i) { // 🗣 Club Stage 1 … 7
                         final n = i + 1;
                         final sel = n == _stage;
                         return Expanded(
                           child: Padding(
-                            padding: EdgeInsets.only(right: n == 5 ? 0 : 8),
+                            padding: EdgeInsets.only(right: n == 7 ? 0 : 6),
                             child: InkWell(
                               borderRadius: BorderRadius.circular(14),
                               onTap: () => setState(() => _stage = n),

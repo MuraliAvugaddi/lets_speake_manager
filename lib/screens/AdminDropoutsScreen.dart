@@ -22,6 +22,7 @@ import 'package:lets_speake_manager/Api/admin_live.dart';
 import 'package:lets_speake_manager/Navigation/AdminShellNavigation.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:lets_speake_manager/Api/stream_names.dart'; // 🧩 A → Stream E1
+import 'package:lets_speake_manager/screens/StudentJourneyScreen.dart'; // 📜 full journey from the first call
 
 const Color _text = Color(0xFF173A52);
 const Color _secondary = Color(0xFF6B8496);
@@ -2827,6 +2828,26 @@ class _AdminDropoutsScreenState extends State<AdminDropoutsScreen>
                               icon: const Icon(
                                 Icons.chat_rounded,
                                 color: _teal,
+                                size: 19,
+                              ),
+                            ),
+                            // 📜 journey: admission talk → stages → attendance → fees → tests
+                            IconButton(
+                              tooltip: 'Journey report',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: '${r['userId'] ?? ''}'.isEmpty
+                                  ? null
+                                  : () => Navigator.of(context).push(
+                                        MaterialPageRoute(
+                                          builder: (_) => StudentJourneyScreen(
+                                            userId: '${r['userId'] is Map ? r['userId']['_id'] : r['userId']}',
+                                            name: name,
+                                          ),
+                                        ),
+                                      ),
+                              icon: const Icon(
+                                Icons.timeline_rounded,
+                                color: Color(0xFF0A4A75),
                                 size: 19,
                               ),
                             ),

@@ -174,98 +174,151 @@ class _AdminMyAttendanceScreenState extends State<AdminMyAttendanceScreen> {
 
   Future<void> _editTime() async {
     final s = Map<String, dynamic>.from(_me['settings'] ?? {});
-    final parts = '${s['startTime'] ?? '09:30'}'.split(':');
-    var time = TimeOfDay(
-      hour: int.tryParse(parts[0]) ?? 9,
-      minute: int.tryParse(parts.length > 1 ? parts[1] : '') ?? 30,
+    TimeOfDay parse(String v, int h, int m) {
+      final p = v.split(':');
+      return TimeOfDay(
+        hour: int.tryParse(p[0]) ?? h,
+        minute: int.tryParse(p.length > 1 ? p[1] : '') ?? m,
+      );
+    }
+
+    var morning = parse(
+      '${s['morningStart'] ?? s['startTime'] ?? '05:30'}',
+      5,
+      30,
     );
-    var grace = ((s['graceMinutes'] ?? 10) as num).toInt();
+    var afternoon = parse('${s['afternoonStart'] ?? '15:30'}', 15, 30);
+    var grace = ((s['graceMinutes'] ?? 0) as num).toInt();
+    String? err;
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => Theme(
         data: ThemeData.light(useMaterial3: true),
         child: StatefulBuilder(
-          builder: (ctx, setD) => AlertDialog(
-            backgroundColor: Colors.white,
-            title: Text(
-              'Office time',
-              style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w700,
-                color: _text,
+          builder: (ctx, setD) {
+            Widget timeRow(
+              String title,
+              IconData icon,
+              TimeOfDay t,
+              void Function(TimeOfDay) set,
+            ) => ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(icon, color: _navy),
+              title: Text(
+                title,
+                style: GoogleFonts.poppins(fontSize: 13, color: _secondary),
               ),
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.schedule_rounded, color: _navy),
-                  title: Text(
-                    'Office starts',
-                    style: GoogleFonts.poppins(fontSize: 13, color: _secondary),
+              subtitle: Text(
+                t.format(ctx),
+                style: GoogleFonts.poppins(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: _text,
+                ),
+              ),
+              trailing: const Icon(Icons.edit_rounded, size: 18),
+              onTap: () async {
+                final v = await showTimePicker(context: ctx, initialTime: t);
+                if (v != null) setD(() => set(v));
+              },
+            );
+            return AlertDialog(
+              backgroundColor: Colors.white,
+              title: Text(
+                'Office attendance time',
+                style: GoogleFonts.poppins(
+                  fontWeight: FontWeight.w700,
+                  color: _text,
+                ),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  timeRow(
+                    'Morning — mark before',
+                    Icons.wb_twilight_rounded,
+                    morning,
+                    (v) => morning = v,
                   ),
-                  subtitle: Text(
-                    time.format(ctx),
+                  timeRow(
+                    'Afternoon — mark before',
+                    Icons.wb_sunny_rounded,
+                    afternoon,
+                    (v) => afternoon = v,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    grace == 0
+                        ? 'No extra minutes'
+                        : 'Still on time $grace min after',
+                    style: GoogleFonts.poppins(fontSize: 13, color: _text),
+                  ),
+                  Slider(
+                    value: grace.toDouble(),
+                    min: 0,
+                    max: 60,
+                    divisions: 12,
+                    label: '$grace min',
+                    activeColor: _navy,
+                    onChanged: (v) => setD(() => grace = v.round()),
+                  ),
+                  Text(
+                    'After that the button marks Late (minutes late are shown).\nBefore 12:00 noon = morning, after = afternoon.',
                     style: GoogleFonts.poppins(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: _text,
+                      fontSize: 11.5,
+                      color: _secondary,
                     ),
                   ),
-                  trailing: const Icon(Icons.edit_rounded, size: 18),
-                  onTap: () async {
-                    final t = await showTimePicker(
-                      context: ctx,
-                      initialTime: time,
-                    );
-                    if (t != null) setD(() => time = t);
+                  if (err != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        err!,
+                        style: GoogleFonts.poppins(fontSize: 12, color: _red),
+                      ),
+                    ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: _navy),
+                  onPressed: () {
+                    if (morning.hour >= 12)
+                      return setD(
+                        () => err = 'Morning time must be before 12:00 noon',
+                      );
+                    if (afternoon.hour < 12)
+                      return setD(
+                        () => err = 'Afternoon time must be after 12:00 noon',
+                      );
+                    Navigator.pop(ctx, true);
                   },
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'On time for $grace min after start',
-                  style: GoogleFonts.poppins(fontSize: 13, color: _text),
-                ),
-                Slider(
-                  value: grace.toDouble(),
-                  min: 0,
-                  max: 60,
-                  divisions: 12,
-                  label: '$grace min',
-                  activeColor: _navy,
-                  onChanged: (v) => setD(() => grace = v.round()),
-                ),
-                Text(
-                  'After that the button marks Late.',
-                  style: GoogleFonts.poppins(fontSize: 11.5, color: _secondary),
+                  child: const Text('Save'),
                 ),
               ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: _navy),
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Save'),
-              ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );
     if (ok != true) return;
+    String hhmm(TimeOfDay t) =>
+        '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
     try {
-      final hh = time.hour.toString().padLeft(2, '0');
-      final mm = time.minute.toString().padLeft(2, '0');
       final r = await http
           .put(
             Uri.parse('${ApiEndpoints.baseUrl}/staff/attendance/settings'),
             headers: ApiHeaders.json(),
-            body: jsonEncode({'startTime': '$hh:$mm', 'graceMinutes': grace}),
+            body: jsonEncode({
+              'morningStart': hhmm(morning),
+              'afternoonStart': hhmm(afternoon),
+              'graceMinutes': grace,
+            }),
           )
           .timeout(const Duration(seconds: 30));
       final d = jsonDecode(r.body);
@@ -342,6 +395,8 @@ class _AdminMyAttendanceScreenState extends State<AdminMyAttendanceScreen> {
         return _green;
       case 'Late':
         return _amber;
+      case 'Partial': // one shift marked, the other missing
+        return const Color(0xFF7FB8E0);
       case 'Absent':
         return _red;
       case 'Today':
@@ -377,12 +432,21 @@ class _AdminMyAttendanceScreenState extends State<AdminMyAttendanceScreen> {
           final date = DateTime(y, m, d);
           final st = _dayState(date, days);
           final c = _cellColor(st);
-          final strong = st == 'Present' || st == 'Late' || st == 'Absent';
+          final strong =
+              st == 'Present' ||
+              st == 'Late' ||
+              st == 'Absent' ||
+              st == 'Partial';
           final k =
               '${d.toString().padLeft(2, '0')}-${m.toString().padLeft(2, '0')}-$y';
           final r = days[k];
+          String shiftTip(String name, dynamic x) => x is Map
+              ? '$name: ${x['status']} ${x['time']}${(x['lateByMinutes'] ?? 0) > 0 ? ' (${x['lateByMinutes']} min late)' : ''}'
+              : '$name: not marked';
           final tip = r is Map
-              ? '$k • ${r['status']} at ${r['time']}${(r['lateByMinutes'] ?? 0) > 0 ? ' (${r['lateByMinutes']} min late)' : ''}'
+              ? (r.containsKey('morning') || r.containsKey('afternoon')
+                    ? '$k\n${shiftTip('Morning', r['morning'])}\n${shiftTip('Afternoon', r['afternoon'])}'
+                    : '$k • ${r['status']} at ${r['time']}${(r['lateByMinutes'] ?? 0) > 0 ? ' (${r['lateByMinutes']} min late)' : ''}')
               : '$k • ${st == 'Off'
                     ? 'Sunday'
                     : st == 'Future'
@@ -453,6 +517,7 @@ class _AdminMyAttendanceScreenState extends State<AdminMyAttendanceScreen> {
       children: [
         dot(_green, 'Present'),
         dot(_amber, 'Late'),
+        dot(const Color(0xFF7FB8E0), 'One shift missing'),
         dot(_red, 'Absent'),
         dot(const Color(0xFFE7EEF3), 'Sunday / later'),
       ],
@@ -497,7 +562,8 @@ class _AdminMyAttendanceScreenState extends State<AdminMyAttendanceScreen> {
     for (int d = 1; d <= DateTime(y, m + 1, 0).day; d++) {
       final st = _dayState(DateTime(y, m, d), days);
       if (st == 'Present') pr++;
-      if (st == 'Late') la++;
+      if (st == 'Late' || st == 'Partial')
+        la++; // one shift missing counts with late
       if (st == 'Absent') ab++;
     }
     return {'present': pr, 'late': la, 'absent': ab};
@@ -560,7 +626,7 @@ class _AdminMyAttendanceScreenState extends State<AdminMyAttendanceScreen> {
               ),
             ),
             Text(
-              'Office staff • tap once when you start work',
+              'Office staff • mark twice: morning + afternoon',
               style: GoogleFonts.poppins(fontSize: 10.5, color: _secondary),
             ),
           ],
@@ -659,83 +725,331 @@ class _AdminMyAttendanceScreenState extends State<AdminMyAttendanceScreen> {
     );
   }
 
+  // "379 min late" → "6 h 19 m late"
+  String _lateText(dynamic m) {
+    final n = (m is num) ? m.toInt() : int.tryParse('$m') ?? 0;
+    if (n <= 0) return '';
+    if (n < 60) return '$n min late';
+    return '${n ~/ 60} h${n % 60 > 0 ? ' ${n % 60} m' : ''} late';
+  }
+
+  String _todayLabel() {
+    const days = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ];
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final d = DateTime.now();
+    return '${days[d.weekday - 1]}, ${d.day} ${months[d.month - 1]}';
+  }
+
   Widget _todayCard() {
-    final today = _me['today'] is Map
-        ? Map<String, dynamic>.from(_me['today'])
-        : null;
     final s = Map<String, dynamic>.from(_me['settings'] ?? {});
+    final ts = _me['todayShifts'] is Map
+        ? Map<String, dynamic>.from(_me['todayShifts'])
+        : <String, dynamic>{};
+    Map<String, dynamic>? of(String k) =>
+        ts[k] is Map ? Map<String, dynamic>.from(ts[k]) : null;
+    final now =
+        '${s['shift'] ?? (DateTime.now().hour < 12 ? 'morning' : 'afternoon')}';
+    final current =
+        of(now) ??
+        (_me['today'] is Map ? Map<String, dynamic>.from(_me['today']) : null);
+    final nowName = now == 'morning' ? 'Morning' : 'Afternoon';
+
+    // one shift = one clean tile: icon square • name • deadline • status
+    Widget shiftTile(String key, IconData icon, String name, String until) {
+      final r = of(key);
+      final isNow = key == now;
+      final later = key == 'afternoon' && now == 'morning';
+      final missed = key == 'morning' && now == 'afternoon' && r == null;
+      final st = r != null
+          ? '${r['status']}'
+          : (missed ? 'Missed' : (later ? 'Later' : 'Open'));
+      final c = r != null
+          ? _statusColor(st)
+          : (missed ? _red : (isNow ? _navy : _secondary));
+      final big = r != null
+          ? '${r['time']}'
+          : (missed ? 'Missed' : (later ? 'Opens 12 PM' : 'Not marked'));
+      final small = r != null
+          ? (st == 'Late' ? _lateText(r['lateByMinutes']) : 'On time')
+          : 'Deadline $until';
+      return Expanded(
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: isNow ? Colors.white : _bg,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isNow ? _navy.withValues(alpha: 0.45) : _border,
+              width: isNow ? 1.4 : 1,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: c.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Icon(icon, size: 17, color: c),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      name,
+                      style: GoogleFonts.poppins(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: _text,
+                      ),
+                    ),
+                  ),
+                  if (isNow)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _navy,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        'NOW',
+                        style: GoogleFonts.poppins(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                          letterSpacing: 0.6,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                big,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.poppins(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: r != null ? _text : c,
+                  height: 1.1,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  if (r != null) ...[
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: c,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                  ],
+                  Expanded(
+                    child: Text(
+                      r != null
+                          ? '$st${small.isNotEmpty && st == 'Late' ? ' • $small' : ''}'
+                          : small,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.poppins(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: r != null ? c : _secondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final done = current != null;
+    final cc = done ? _statusColor('${current['status']}') : _navy;
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: _border),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Office starts ${s['startLabel'] ?? ''} • on time until ${s['onTimeUntil'] ?? ''}',
-            textAlign: TextAlign.center,
-            style: GoogleFonts.poppins(fontSize: 12, color: _secondary),
+          // header: Today • date
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Today',
+                      style: GoogleFonts.poppins(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: _text,
+                      ),
+                    ),
+                    Text(
+                      _todayLabel(),
+                      style: GoogleFonts.poppins(
+                        fontSize: 11.5,
+                        color: _secondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                '$nowName shift',
+                style: GoogleFonts.poppins(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: _secondary,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
-          if (today != null) ...[
-            Icon(
-              today['status'] == 'Late'
-                  ? Icons.schedule_rounded
-                  : Icons.check_circle_rounded,
-              size: 64,
-              color: _statusColor('${today['status']}'),
+          const SizedBox(height: 14),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                shiftTile(
+                  'morning',
+                  Icons.wb_twilight_rounded,
+                  'Morning',
+                  '${s['morningUntil'] ?? '5:30 AM'}',
+                ),
+                const SizedBox(width: 10),
+                shiftTile(
+                  'afternoon',
+                  Icons.light_mode_outlined,
+                  'Afternoon',
+                  '${s['afternoonUntil'] ?? '3:30 PM'}',
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          if (done)
+            // marked: calm status strip instead of a giant icon
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: cc.withValues(alpha: 0.07),
+                borderRadius: BorderRadius.circular(14),
+                border: Border(left: BorderSide(color: cc, width: 4)),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    current['status'] == 'Late'
+                        ? Icons.schedule_rounded
+                        : Icons.check_circle_rounded,
+                    color: cc,
+                    size: 22,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '$nowName marked ${current['status'] == 'Late' ? 'late' : 'on time'} at ${current['time']}',
+                          style: GoogleFonts.poppins(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: _text,
+                          ),
+                        ),
+                        Text(
+                          now == 'morning'
+                              ? 'Afternoon opens after 12:00 noon.'
+                              : 'You are done for today.',
+                          style: GoogleFonts.poppins(
+                            fontSize: 11.5,
+                            color: _secondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else ...[
+            SizedBox(
+              height: 54,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: _navy,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                onPressed: _marking ? null : _mark,
+                icon: _marking
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2.4,
+                        ),
+                      )
+                    : const Icon(Icons.fingerprint_rounded, size: 24),
+                label: Text(
+                  'Mark ${nowName.toLowerCase()} attendance',
+                  style: GoogleFonts.poppins(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
             ),
             const SizedBox(height: 8),
             Text(
-              '${today['status']} today',
-              style: GoogleFonts.poppins(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                color: _statusColor('${today['status']}'),
-              ),
-            ),
-            Text(
-              'Marked at ${today['time']}${(today['lateByMinutes'] ?? 0) > 0 ? ' • ${today['lateByMinutes']} min late' : ''}',
-              style: GoogleFonts.poppins(fontSize: 13, color: _secondary),
-            ),
-          ] else ...[
-            SizedBox(
-              width: 190,
-              height: 190,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _green,
-                  foregroundColor: Colors.white,
-                  shape: const CircleBorder(),
-                  elevation: 4,
-                ),
-                onPressed: _marking ? null : _mark,
-                child: _marking
-                    ? const CircularProgressIndicator(color: Colors.white)
-                    : Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.fingerprint_rounded, size: 54),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Mark\nattendance',
-                            textAlign: TextAlign.center,
-                            style: GoogleFonts.poppins(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                              height: 1.2,
-                            ),
-                          ),
-                        ],
-                      ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'No location needed — just tap once.',
-              style: GoogleFonts.poppins(fontSize: 12, color: _secondary),
+              'One tap • no location needed',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.poppins(fontSize: 11.5, color: _secondary),
             ),
           ],
         ],
@@ -819,7 +1133,59 @@ class _AdminMyAttendanceScreenState extends State<AdminMyAttendanceScreen> {
     final people = List<Map<String, dynamic>>.from(
       (_team['people'] ?? []).map((p) => Map<String, dynamic>.from(p)),
     );
+    final focus = '${_team['shift'] ?? 'morning'}';
+    Widget pill(IconData icon, String name, dynamic x) {
+      final m = x is Map
+          ? Map<String, dynamic>.from(x)
+          : <String, dynamic>{'status': 'Absent'};
+      final st = '${m['status'] ?? 'Absent'}';
+      final c = st == 'Absent' ? _secondary : _statusColor(st);
+      return Tooltip(
+        message: st == 'Absent'
+            ? '$name: not marked'
+            : '$name: $st at ${m['time']}',
+        child: Container(
+          margin: const EdgeInsets.only(left: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+          decoration: BoxDecoration(
+            color: st == 'Absent' ? Colors.white : c.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: st == 'Absent' ? _border : c.withValues(alpha: 0.25),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 13, color: c),
+              const SizedBox(width: 5),
+              Text(
+                st == 'Absent' ? '—' : '${m['time']}',
+                style: GoogleFonts.poppins(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: c,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return [
+      Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Text(
+          focus == 'morning' ? 'Morning shift • now' : 'Afternoon shift • now',
+          style: GoogleFonts.poppins(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: _secondary,
+            letterSpacing: 0.2,
+          ),
+        ),
+      ),
       Row(
         children: [
           _stat('${_team['present'] ?? 0}', 'Present', _green),
@@ -838,23 +1204,41 @@ class _AdminMyAttendanceScreenState extends State<AdminMyAttendanceScreen> {
       for (final p in people)
         _personRow(
           p,
-          trailing: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: _statusColor('${p['status']}').withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Text(
-              p['status'] == 'Absent'
-                  ? 'Not marked'
-                  : '${p['status']} • ${p['time']}',
-              style: GoogleFonts.poppins(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                color: _statusColor('${p['status']}'),
-              ),
-            ),
-          ),
+          // morning • afternoon (older server: one pill)
+          trailing: p.containsKey('morning')
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    pill(Icons.wb_twilight_rounded, 'Morning', p['morning']),
+                    pill(
+                      Icons.light_mode_outlined,
+                      'Afternoon',
+                      p['afternoon'],
+                    ),
+                  ],
+                )
+              : Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _statusColor(
+                      '${p['status']}',
+                    ).withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    p['status'] == 'Absent'
+                        ? 'Not marked'
+                        : '${p['status']} • ${p['time']}',
+                    style: GoogleFonts.poppins(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: _statusColor('${p['status']}'),
+                    ),
+                  ),
+                ),
         ),
     ];
   }
@@ -880,11 +1264,27 @@ class _AdminMyAttendanceScreenState extends State<AdminMyAttendanceScreen> {
       else ...[
         Row(
           children: [
-            _stat('${t['present'] ?? 0}', 'Present days', _green),
+            _stat(
+              '${t['present'] ?? 0}',
+              _teamMonth['perShift'] == true
+                  ? 'On time (shifts)'
+                  : 'Present days',
+              _green,
+            ),
             const SizedBox(width: 8),
-            _stat('${t['late'] ?? 0}', 'Late days', _amber),
+            _stat(
+              '${t['late'] ?? 0}',
+              _teamMonth['perShift'] == true ? 'Late (shifts)' : 'Late days',
+              _amber,
+            ),
             const SizedBox(width: 8),
-            _stat('${t['absent'] ?? 0}', 'Absent days', _red),
+            _stat(
+              '${t['absent'] ?? 0}',
+              _teamMonth['perShift'] == true
+                  ? 'Missed (shifts)'
+                  : 'Absent days',
+              _red,
+            ),
           ],
         ),
         const SizedBox(height: 6),

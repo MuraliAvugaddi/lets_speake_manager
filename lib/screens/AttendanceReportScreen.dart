@@ -48,10 +48,22 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
   static const Color partialColor = Color(0xFF7CA4D8);
   static const Color absentColor = Color(0xFFE45757);
   static const Color holidayColor = Color(0xFFB8C7D3);
+  static const Color permColor = Color(0xFF7A5AF8); // 🕐 permission (hours out)
+  static const Color leaveColor = Color(0xFF0E9F8E); // 🌴 leave
 
   static const List<String> monthNames = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December',
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
   ];
 
   String period = 'month'; // month | 3m | 6m | year
@@ -63,6 +75,9 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
   bool isLoading = true;
   String? errorText;
   Map<String, dynamic>? report;
+  Map<String, dynamic>?
+  perm; // 🕐 trainer permissions + 🌴 leaves for the same months
+  bool showAllPerm = false;
 
   bool get isTrainer => widget.role != 'student';
 
@@ -90,15 +105,20 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
       );
       if (!mounted) return;
       if (res.statusCode == 200) {
+        final p = isTrainer ? await _loadPermissions() : null;
+        if (!mounted) return;
         setState(() {
           report = Map<String, dynamic>.from(jsonDecode(res.body));
+          perm = p;
+          showAllPerm = false;
           isLoading = false;
         });
       } else {
         String msg = "Could not load report (${res.statusCode})";
         try {
           final body = jsonDecode(res.body);
-          if (body is Map && body['message'] != null) msg = body['message'].toString();
+          if (body is Map && body['message'] != null)
+            msg = body['message'].toString();
         } catch (_) {}
         setState(() {
           errorText = msg;
@@ -114,12 +134,65 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
     }
   }
 
+  /// same months as the attendance: month • last 3 / 6 months • Jan–Dec
+  (String, String) get _permRange {
+    String ym(int y, int m) => '$y-${m.toString().padLeft(2, '0')}';
+    if (showYear) return (ym(year, 1), ym(year, 12));
+    final count = period == '3m' ? 3 : (period == '6m' ? 6 : 1);
+    final first = year * 12 + (month - 1) - (count - 1);
+    return (ym(first ~/ 12, first % 12 + 1), ym(year, month));
+  }
+
+  Future<Map<String, dynamic>?> _loadPermissions() async {
+    try {
+      final (from, to) = _permRange;
+      final r = await http
+          .get(
+            Uri.parse(
+              '${ApiEndpoints.baseUrl}/admin/permissions/trainer/${widget.userId}?from=$from&to=$to',
+            ),
+            headers: ApiHeaders.auth(),
+          )
+          .timeout(const Duration(seconds: 20));
+      if (r.statusCode != 200)
+        return null; // older server → the card just stays hidden
+      return Map<String, dynamic>.from(jsonDecode(r.body));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  List<Map<String, dynamic>> get _permRows =>
+      ((perm?['days'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+
+  /// "1-1-2027" style key (no zero padding) → works for "01-01-2027" and "1-1-2027"
+  String _dk(dynamic v) => '${v ?? ''}'
+      .split('-')
+      .map((x) => int.tryParse(x)?.toString() ?? x)
+      .join('-');
+
+  /// permissions / leaves on one calendar day
+  List<Map<String, dynamic>> _permOn(Map<String, dynamic> d) {
+    final key = d['date'] != null
+        ? _dk(d['date'])
+        : _dk('${d['day']}-$month-$year');
+    return _permRows.where((r) => _dk(r['date']) == key).toList();
+  }
+
+  String _mins(int m) => m <= 0
+      ? '0m'
+      : (m < 60 ? '${m}m' : '${m ~/ 60}h${m % 60 > 0 ? ' ${m % 60}m' : ''}');
+
   void _shiftMonth(int delta) {
     final total = year * 12 + (month - 1) + delta;
     final now = DateTime.now();
     final newYear = total ~/ 12;
     final newMonth = total % 12 + 1;
-    if (newYear * 12 + newMonth > now.year * 12 + now.month) return; // no future months
+    if (newYear * 12 + newMonth > now.year * 12 + now.month)
+      return; // no future months
     setState(() {
       year = newYear;
       month = newMonth;
@@ -182,8 +255,14 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
               radius: 18,
               backgroundColor: navy.withOpacity(.10),
               child: Text(
-                widget.name.trim().isNotEmpty ? widget.name.trim()[0].toUpperCase() : '?',
-                style: GoogleFonts.poppins(color: navy, fontWeight: FontWeight.w800, fontSize: 14),
+                widget.name.trim().isNotEmpty
+                    ? widget.name.trim()[0].toUpperCase()
+                    : '?',
+                style: GoogleFonts.poppins(
+                  color: navy,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 14,
+                ),
               ),
             ),
             const SizedBox(width: 10),
@@ -203,8 +282,13 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                     ),
                   ),
                   Text(
-                    isTrainer ? 'Trainer attendance report' : 'Student attendance report',
-                    style: GoogleFonts.poppins(color: secondaryText, fontSize: 10),
+                    isTrainer
+                        ? 'Trainer attendance report'
+                        : 'Student attendance report',
+                    style: GoogleFonts.poppins(
+                      color: secondaryText,
+                      fontSize: 10,
+                    ),
                   ),
                 ],
               ),
@@ -228,8 +312,15 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
               color: navy,
               onRefresh: _load,
               child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-                padding: EdgeInsets.fromLTRB(isWeb ? 24 : 14, 14, isWeb ? 24 : 14, 28),
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: BouncingScrollPhysics(),
+                ),
+                padding: EdgeInsets.fromLTRB(
+                  isWeb ? 24 : 14,
+                  14,
+                  isWeb ? 24 : 14,
+                  28,
+                ),
                 children: [
                   _viewToggle(),
                   const SizedBox(height: 12),
@@ -238,7 +329,12 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                   if (isLoading)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 80),
-                      child: Center(child: CircularProgressIndicator(color: navy, strokeWidth: 2.4)),
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          color: navy,
+                          strokeWidth: 2.4,
+                        ),
+                      ),
                     )
                   else if (errorText != null)
                     _errorBox()
@@ -255,6 +351,10 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                       _calendar(isWeb: isWeb),
                     const SizedBox(height: 10),
                     _legend(),
+                    if (isTrainer && perm != null) ...[
+                      const SizedBox(height: 16),
+                      _permissionCard(isWeb: isWeb),
+                    ],
                     if (!isTrainer) ...[
                       const SizedBox(height: 16),
                       _practiceCard(isWeb: isWeb),
@@ -290,7 +390,11 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(icon, size: 15, color: selected ? Colors.white : secondaryText),
+                Icon(
+                  icon,
+                  size: 15,
+                  color: selected ? Colors.white : secondaryText,
+                ),
                 const SizedBox(width: 4),
                 Text(
                   label,
@@ -316,13 +420,33 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
       ),
       child: Row(
         children: [
-          seg('Monthly', Icons.calendar_month_rounded, period == 'month', () => _setPeriod('month')),
+          seg(
+            'Monthly',
+            Icons.calendar_month_rounded,
+            period == 'month',
+            () => _setPeriod('month'),
+          ),
           const SizedBox(width: 4),
-          seg('3 Months', Icons.date_range_rounded, period == '3m', () => _setPeriod('3m')),
+          seg(
+            '3 Months',
+            Icons.date_range_rounded,
+            period == '3m',
+            () => _setPeriod('3m'),
+          ),
           const SizedBox(width: 4),
-          seg('6 Months', Icons.event_note_rounded, period == '6m', () => _setPeriod('6m')),
+          seg(
+            '6 Months',
+            Icons.event_note_rounded,
+            period == '6m',
+            () => _setPeriod('6m'),
+          ),
           const SizedBox(width: 4),
-          seg('Yearly', Icons.bar_chart_rounded, period == 'year', () => _setPeriod('year')),
+          seg(
+            'Yearly',
+            Icons.bar_chart_rounded,
+            period == 'year',
+            () => _setPeriod('year'),
+          ),
         ],
       ),
     );
@@ -330,12 +454,14 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
 
   Widget _periodNavigator() {
     final now = DateTime.now();
-    final canGoNext = showYear ? year < now.year : (year * 12 + month) < (now.year * 12 + now.month);
+    final canGoNext = showYear
+        ? year < now.year
+        : (year * 12 + month) < (now.year * 12 + now.month);
     final label = showYear
         ? '$year'
         : isRange
-            ? (report?['rangeLabel'] ?? '${monthNames[month - 1]} $year').toString()
-            : '${monthNames[month - 1]} $year';
+        ? (report?['rangeLabel'] ?? '${monthNames[month - 1]} $year').toString()
+        : '${monthNames[month - 1]} $year';
 
     Widget arrow(IconData icon, bool enabled, VoidCallback onTap) {
       return Material(
@@ -362,24 +488,39 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
       ),
       child: Row(
         children: [
-          arrow(Icons.chevron_left_rounded, true, () => showYear ? _shiftYear(-1) : _shiftMonth(-1)),
+          arrow(
+            Icons.chevron_left_rounded,
+            true,
+            () => showYear ? _shiftYear(-1) : _shiftMonth(-1),
+          ),
           Expanded(
             child: Column(
               children: [
                 Text(
                   label,
-                  style: GoogleFonts.poppins(color: textColor, fontSize: 15, fontWeight: FontWeight.w800),
+                  style: GoogleFonts.poppins(
+                    color: textColor,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 if (report != null && report!['user'] != null)
                   Text(
                     'Joined ${report!['user']['joinedOn'] ?? ''}'
                     '${(report!['weeklyOff'] as List?)?.isNotEmpty == true ? ' • ${(report!['weeklyOff'] as List).join(', ')} off' : ''}',
-                    style: GoogleFonts.poppins(color: secondaryText, fontSize: 9.5),
+                    style: GoogleFonts.poppins(
+                      color: secondaryText,
+                      fontSize: 9.5,
+                    ),
                   ),
               ],
             ),
           ),
-          arrow(Icons.chevron_right_rounded, canGoNext, () => showYear ? _shiftYear(1) : _shiftMonth(1)),
+          arrow(
+            Icons.chevron_right_rounded,
+            canGoNext,
+            () => showYear ? _shiftYear(1) : _shiftMonth(1),
+          ),
         ],
       ),
     );
@@ -397,7 +538,11 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
         children: [
           const Icon(Icons.error_outline_rounded, color: absentColor, size: 30),
           const SizedBox(height: 8),
-          Text(errorText ?? '', textAlign: TextAlign.center, style: GoogleFonts.poppins(color: textColor, fontSize: 12)),
+          Text(
+            errorText ?? '',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.poppins(color: textColor, fontSize: 12),
+          ),
           const SizedBox(height: 10),
           TextButton(onPressed: _load, child: const Text('Try again')),
         ],
@@ -412,9 +557,20 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
     int n(String k) => (s[k] as num?)?.toInt() ?? 0;
 
     final items = [
-      _Stat('Present', '${n('present')}', presentColor, Icons.check_circle_rounded),
+      _Stat(
+        'Present',
+        '${n('present')}',
+        presentColor,
+        Icons.check_circle_rounded,
+      ),
       _Stat('Late', '${n('late')}', lateColor, Icons.schedule_rounded),
-      if (n('partial') > 0) _Stat('Partial', '${n('partial')}', partialColor, Icons.timelapse_rounded),
+      if (n('partial') > 0)
+        _Stat(
+          'Partial',
+          '${n('partial')}',
+          partialColor,
+          Icons.timelapse_rounded,
+        ),
       _Stat('Absent', '${n('absent')}', absentColor, Icons.cancel_rounded),
       _Stat('Attendance', '${n('percentage')}%', navy, Icons.insights_rounded),
       _Stat('Hours', '${s['hours'] ?? 0}', teal, Icons.timer_rounded),
@@ -431,7 +587,10 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
             return SizedBox(
               width: w,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
                   color: cardColor,
                   borderRadius: BorderRadius.circular(13),
@@ -455,13 +614,21 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                         children: [
                           Text(
                             it.value,
-                            style: GoogleFonts.poppins(color: textColor, fontSize: 15, fontWeight: FontWeight.w800),
+                            style: GoogleFonts.poppins(
+                              color: textColor,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                           Text(
                             it.label,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.poppins(color: secondaryText, fontSize: 9, fontWeight: FontWeight.w600),
+                            style: GoogleFonts.poppins(
+                              color: secondaryText,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ],
                       ),
@@ -497,8 +664,14 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
               const Icon(Icons.payments_rounded, color: yellow, size: 18),
               const SizedBox(width: 7),
               Text(
-                showYear ? 'Salary summary • $year' : 'Salary summary • ${monthNames[month - 1]}',
-                style: GoogleFonts.poppins(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700),
+                showYear
+                    ? 'Salary summary • $year'
+                    : 'Salary summary • ${monthNames[month - 1]}',
+                style: GoogleFonts.poppins(
+                  color: Colors.white,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ],
           ),
@@ -508,13 +681,21 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
             children: [
               Text(
                 '$attended',
-                style: GoogleFonts.poppins(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800, height: 1),
+                style: GoogleFonts.poppins(
+                  color: Colors.white,
+                  fontSize: 30,
+                  fontWeight: FontWeight.w800,
+                  height: 1,
+                ),
               ),
               Padding(
                 padding: const EdgeInsets.only(left: 6, bottom: 3),
                 child: Text(
                   '/ $working working days attended',
-                  style: GoogleFonts.poppins(color: Colors.white.withOpacity(.75), fontSize: 11),
+                  style: GoogleFonts.poppins(
+                    color: Colors.white.withOpacity(.75),
+                    fontSize: 11,
+                  ),
                 ),
               ),
             ],
@@ -552,11 +733,18 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
         children: [
           TextSpan(
             text: '$value ',
-            style: GoogleFonts.poppins(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800),
+            style: GoogleFonts.poppins(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+            ),
           ),
           TextSpan(
             text: label,
-            style: GoogleFonts.poppins(color: Colors.white.withOpacity(.7), fontSize: 10.5),
+            style: GoogleFonts.poppins(
+              color: Colors.white.withOpacity(.7),
+              fontSize: 10.5,
+            ),
           ),
         ],
       ),
@@ -572,7 +760,8 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
     );
     if (days.isEmpty) return const SizedBox.shrink();
 
-    final firstWeekday = (days.first['weekdayIndex'] as num).toInt(); // 0 = Sunday
+    final firstWeekday = (days.first['weekdayIndex'] as num)
+        .toInt(); // 0 = Sunday
     final cells = <Widget>[
       for (int i = 0; i < firstWeekday; i++) const SizedBox.shrink(),
       ...days.map(_dayCell),
@@ -595,7 +784,9 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                       child: Text(
                         d,
                         style: GoogleFonts.poppins(
-                          color: d == 'Sun' ? absentColor.withOpacity(.75) : secondaryText,
+                          color: d == 'Sun'
+                              ? absentColor.withOpacity(.75)
+                              : secondaryText,
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
                         ),
@@ -628,18 +819,85 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
   Widget _dayCell(Map<String, dynamic> d) {
     final String status = (d['status'] ?? '').toString();
     final int minutes = (d['minutes'] as num?)?.toInt() ?? 0;
-    final bool counted = ['Present', 'Late', 'Partial', 'Absent'].contains(status);
+    final bool counted = [
+      'Present',
+      'Late',
+      'Partial',
+      'Absent',
+    ].contains(status);
     final Color c = _statusColor(status);
     final bool faded = status == 'Upcoming' || status == 'NotJoined';
+    // 🕐 permission minutes / 🌴 leave on this day → small badge in the corner
+    final pr = isTrainer ? _permOn(d) : const <Map<String, dynamic>>[];
+    final permMin = pr
+        .where((r) => r['kind'] == 'permission')
+        .fold<int>(0, (t, r) => t + ((r['minutes'] as num?)?.toInt() ?? 0));
+    final onLeave = pr.any((r) => r['kind'] == 'leave');
 
+    final cell = _dayCellBody(d, status, minutes, counted, c, faded);
+    if (permMin <= 0 && !onLeave) return cell;
+    return Stack(
+      children: [
+        Positioned.fill(child: cell),
+        Positioned(
+          top: 3,
+          right: 3,
+          child: IgnorePointer(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+              decoration: BoxDecoration(
+                color: onLeave ? leaveColor : permColor,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    onLeave
+                        ? Icons.beach_access_rounded
+                        : Icons.more_time_rounded,
+                    size: 9,
+                    color: Colors.white,
+                  ),
+                  const SizedBox(width: 2),
+                  Text(
+                    onLeave ? 'Leave' : _mins(permMin),
+                    style: GoogleFonts.poppins(
+                      color: Colors.white,
+                      fontSize: 8,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _dayCellBody(
+    Map<String, dynamic> d,
+    String status,
+    int minutes,
+    bool counted,
+    Color c,
+    bool faded,
+  ) {
     return InkWell(
       borderRadius: BorderRadius.circular(10),
       onTap: () => _showDayDetails(d),
       child: Container(
         decoration: BoxDecoration(
-          color: faded ? softSurface : c.withOpacity(status == 'Holiday' ? .22 : .14),
+          color: faded
+              ? softSurface
+              : c.withOpacity(status == 'Holiday' ? .22 : .14),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: faded ? borderColor : c.withOpacity(.55), width: counted ? 1.3 : 1),
+          border: Border.all(
+            color: faded ? borderColor : c.withOpacity(.55),
+            width: counted ? 1.3 : 1,
+          ),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -654,11 +912,24 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
             ),
             if (counted)
               Text(
-                status == 'Absent' ? 'A' : (minutes > 0 ? '${minutes}m' : status[0]),
-                style: GoogleFonts.poppins(color: c, fontSize: 8.5, fontWeight: FontWeight.w800),
+                status == 'Absent'
+                    ? 'A'
+                    : (minutes > 0 ? '${minutes}m' : status[0]),
+                style: GoogleFonts.poppins(
+                  color: c,
+                  fontSize: 8.5,
+                  fontWeight: FontWeight.w800,
+                ),
               )
             else if (status == 'Holiday')
-              Text('Off', style: GoogleFonts.poppins(color: secondaryText, fontSize: 8.5, fontWeight: FontWeight.w700)),
+              Text(
+                'Off',
+                style: GoogleFonts.poppins(
+                  color: secondaryText,
+                  fontSize: 8.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
           ],
         ),
       ),
@@ -671,7 +942,8 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
       ((d['details'] as List?) ?? []).map((e) => Map<String, dynamic>.from(e)),
     );
     final Color c = _statusColor(status);
-    final String statusText = {
+    final String statusText =
+        {
           'Upcoming': 'Not finished yet',
           'NotJoined': 'Before joining date',
           'Holiday': 'Weekly off',
@@ -695,7 +967,10 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                 child: Container(
                   width: 40,
                   height: 4,
-                  decoration: BoxDecoration(color: borderColor, borderRadius: BorderRadius.circular(4)),
+                  decoration: BoxDecoration(
+                    color: borderColor,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
                 ),
               ),
               const SizedBox(height: 14),
@@ -704,11 +979,18 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                   Expanded(
                     child: Text(
                       '${d['weekday']}, ${d['date']}',
-                      style: GoogleFonts.poppins(color: textColor, fontSize: 16, fontWeight: FontWeight.w800),
+                      style: GoogleFonts.poppins(
+                        color: textColor,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
                     decoration: BoxDecoration(
                       color: c.withOpacity(.12),
                       borderRadius: BorderRadius.circular(9),
@@ -717,7 +999,10 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                     child: Text(
                       statusText.toUpperCase(),
                       style: GoogleFonts.poppins(
-                        color: status == 'Holiday' || status == 'Upcoming' || status == 'NotJoined'
+                        color:
+                            status == 'Holiday' ||
+                                status == 'Upcoming' ||
+                                status == 'NotJoined'
                             ? secondaryText
                             : c,
                         fontSize: 10,
@@ -733,13 +1018,23 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                   status == 'Absent'
                       ? 'No check-in or live class recorded on this day.'
                       : 'No attendance record for this day.',
-                  style: GoogleFonts.poppins(color: secondaryText, fontSize: 12),
+                  style: GoogleFonts.poppins(
+                    color: secondaryText,
+                    fontSize: 12,
+                  ),
                 )
               else
                 ...details.map((r) {
                   final rc = _statusColor((r['status'] ?? '').toString());
-                  final stage = (r['stage'] ?? '').toString().replaceAll('stage', 'Stage ');
-                  final batch = BatchSlots.shortOf(r['batchTime'], fallback: '');
+                  // (permissions of this day are listed after the classes)
+                  final stage = (r['stage'] ?? '').toString().replaceAll(
+                    'stage',
+                    'Stage ',
+                  );
+                  final batch = BatchSlots.shortOf(
+                    r['batchTime'],
+                    fallback: '',
+                  );
                   return Container(
                     margin: const EdgeInsets.only(bottom: 8),
                     padding: const EdgeInsets.all(12),
@@ -750,7 +1045,14 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                     ),
                     child: Row(
                       children: [
-                        Container(width: 4, height: 38, decoration: BoxDecoration(color: rc, borderRadius: BorderRadius.circular(3))),
+                        Container(
+                          width: 4,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: rc,
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                        ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(
@@ -758,25 +1060,49 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                             children: [
                               Text(
                                 '${r['language'] ?? ''} • $stage${batch.isNotEmpty ? ' • $batch' : ''}',
-                                style: GoogleFonts.poppins(color: textColor, fontSize: 12, fontWeight: FontWeight.w700),
+                                style: GoogleFonts.poppins(
+                                  color: textColor,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                               Text(
                                 '${r['checkIn'] != null ? 'Checked in ${r['checkIn']}' : 'No check-in time'}'
                                 ' • ${r['minutes'] ?? 0} mins'
                                 '${r['mode'] != null ? ' • ${r['mode'].toString().toUpperCase()}' : ''}',
-                                style: GoogleFonts.poppins(color: secondaryText, fontSize: 10.5),
+                                style: GoogleFonts.poppins(
+                                  color: secondaryText,
+                                  fontSize: 10.5,
+                                ),
                               ),
                             ],
                           ),
                         ),
                         Text(
                           (r['status'] ?? '').toString(),
-                          style: GoogleFonts.poppins(color: rc, fontSize: 11, fontWeight: FontWeight.w800),
+                          style: GoogleFonts.poppins(
+                            color: rc,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ],
                     ),
                   );
                 }),
+              if (isTrainer && _permOn(d).isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Permissions & leave',
+                  style: GoogleFonts.poppins(
+                    color: textColor,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                ..._permOn(d).map(_permTile),
+              ],
             ],
           ),
         ),
@@ -790,10 +1116,15 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
   // =========================================================
   Widget _yearChart({String source = 'yearSummary'}) {
     final months = List<Map<String, dynamic>>.from(
-      ((report![source] ?? report!['yearSummary']) as List).map((e) => Map<String, dynamic>.from(e)),
+      ((report![source] ?? report!['yearSummary']) as List).map(
+        (e) => Map<String, dynamic>.from(e),
+      ),
     );
     int n(Map<String, dynamic> m, String k) => (m[k] as num?)?.toInt() ?? 0;
-    final maxDays = months.fold<int>(0, (mx, m) => n(m, 'workingDays') > mx ? n(m, 'workingDays') : mx);
+    final maxDays = months.fold<int>(
+      0,
+      (mx, m) => n(m, 'workingDays') > mx ? n(m, 'workingDays') : mx,
+    );
     const double chartHeight = 190;
 
     return Container(
@@ -808,7 +1139,11 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
         children: [
           Text(
             'Month by month',
-            style: GoogleFonts.poppins(color: textColor, fontSize: 13.5, fontWeight: FontWeight.w700),
+            style: GoogleFonts.poppins(
+              color: textColor,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+            ),
           ),
           Text(
             'Bar height = working days. Tap a month to open its calendar.',
@@ -845,7 +1180,9 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                           Text(
                             working == 0 ? '' : '$pct%',
                             style: GoogleFonts.poppins(
-                              color: pct >= 75 ? presentColor : (pct >= 50 ? lateColor : absentColor),
+                              color: pct >= 75
+                                  ? presentColor
+                                  : (pct >= 50 ? lateColor : absentColor),
                               fontSize: 8.5,
                               fontWeight: FontWeight.w800,
                             ),
@@ -855,22 +1192,41 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                             borderRadius: BorderRadius.circular(6),
                             child: Column(
                               children: [
-                                Container(height: h(n(m, 'absent')), color: absentColor),
-                                Container(height: h(n(m, 'partial')), color: partialColor),
-                                Container(height: h(n(m, 'late')), color: lateColor),
-                                Container(height: h(n(m, 'present')), color: presentColor),
+                                Container(
+                                  height: h(n(m, 'absent')),
+                                  color: absentColor,
+                                ),
+                                Container(
+                                  height: h(n(m, 'partial')),
+                                  color: partialColor,
+                                ),
+                                Container(
+                                  height: h(n(m, 'late')),
+                                  color: lateColor,
+                                ),
+                                Container(
+                                  height: h(n(m, 'present')),
+                                  color: presentColor,
+                                ),
                               ],
                             ),
                           ),
                           if (working == 0)
                             Container(
                               height: 4,
-                              decoration: BoxDecoration(color: borderColor, borderRadius: BorderRadius.circular(3)),
+                              decoration: BoxDecoration(
+                                color: borderColor,
+                                borderRadius: BorderRadius.circular(3),
+                              ),
                             ),
                           const SizedBox(height: 6),
                           Text(
                             (m['label'] ?? '').toString(),
-                            style: GoogleFonts.poppins(color: secondaryText, fontSize: 9, fontWeight: FontWeight.w700),
+                            style: GoogleFonts.poppins(
+                              color: secondaryText,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ],
                       ),
@@ -891,17 +1247,25 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                     width: 38,
                     child: Text(
                       (m['label'] ?? '').toString(),
-                      style: GoogleFonts.poppins(color: textColor, fontSize: 10.5, fontWeight: FontWeight.w700),
+                      style: GoogleFonts.poppins(
+                        color: textColor,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                   _miniCount(n(m, 'present'), presentColor),
                   _miniCount(n(m, 'late'), lateColor),
-                  if (n(m, 'partial') > 0) _miniCount(n(m, 'partial'), partialColor),
+                  if (n(m, 'partial') > 0)
+                    _miniCount(n(m, 'partial'), partialColor),
                   _miniCount(n(m, 'absent'), absentColor),
                   const Spacer(),
                   Text(
                     '${n(m, 'attended')}/${n(m, 'workingDays')} days • ${m['hours'] ?? 0}h',
-                    style: GoogleFonts.poppins(color: secondaryText, fontSize: 10),
+                    style: GoogleFonts.poppins(
+                      color: secondaryText,
+                      fontSize: 10,
+                    ),
                   ),
                 ],
               ),
@@ -923,39 +1287,69 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
 
   Map<String, dynamic> _totals() {
     final r = report!;
-    final raw = showYear ? r['yearTotals'] : (isRange ? (r['rangeTotals'] ?? r['monthSummary']) : r['monthSummary']);
+    final raw = showYear
+        ? r['yearTotals']
+        : (isRange
+              ? (r['rangeTotals'] ?? r['monthSummary'])
+              : r['monthSummary']);
     return Map<String, dynamic>.from(raw as Map);
   }
 
-  String get _periodWord => showYear ? 'this year' : (isRange ? 'in these months' : 'this month');
+  String get _periodWord =>
+      showYear ? 'this year' : (isRange ? 'in these months' : 'this month');
 
   static const Color starColor = Color(0xFFF5B83D);
 
   Widget _stars(double rating, {double size = 14}) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: List.generate(5, (i) {
-          final full = rating >= i + 1;
-          final half = !full && rating > i;
-          return Icon(
-            full ? Icons.star_rounded : (half ? Icons.star_half_rounded : Icons.star_outline_rounded),
-            color: starColor,
-            size: size,
-          );
-        }),
+    mainAxisSize: MainAxisSize.min,
+    children: List.generate(5, (i) {
+      final full = rating >= i + 1;
+      final half = !full && rating > i;
+      return Icon(
+        full
+            ? Icons.star_rounded
+            : (half ? Icons.star_half_rounded : Icons.star_outline_rounded),
+        color: starColor,
+        size: size,
       );
+    }),
+  );
 
   String _stageText(String stage) => stage.replaceAll('stage', 'Stage ');
 
   String _dateTime(dynamic iso, {bool withTime = true}) {
     final d = DateTime.tryParse('${iso ?? ''}')?.toLocal();
     if (d == null) return '';
-    const m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const m = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
     final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
-    final t = '$h:${d.minute.toString().padLeft(2, '0')} ${d.hour >= 12 ? 'PM' : 'AM'}';
-    return withTime ? '${d.day} ${m[d.month - 1]} ${d.year}, $t' : '${d.day} ${m[d.month - 1]} ${d.year}';
+    final t =
+        '$h:${d.minute.toString().padLeft(2, '0')} ${d.hour >= 12 ? 'PM' : 'AM'}';
+    return withTime
+        ? '${d.day} ${m[d.month - 1]} ${d.year}, $t'
+        : '${d.day} ${m[d.month - 1]} ${d.year}';
   }
 
-  Widget _sectionCard({required IconData icon, required Color color, required String title, required String subtitle, Widget? trailing, required List<Widget> children}) {
+  Widget _sectionCard({
+    required IconData icon,
+    required Color color,
+    required String title,
+    required String subtitle,
+    Widget? trailing,
+    required List<Widget> children,
+  }) {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
       decoration: BoxDecoration(
@@ -971,7 +1365,10 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
               Container(
                 width: 36,
                 height: 36,
-                decoration: BoxDecoration(color: color.withOpacity(.12), borderRadius: BorderRadius.circular(10)),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
                 child: Icon(icon, color: color, size: 19),
               ),
               const SizedBox(width: 10),
@@ -979,8 +1376,21 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: GoogleFonts.poppins(color: textColor, fontSize: 13.5, fontWeight: FontWeight.w700)),
-                    Text(subtitle, style: GoogleFonts.poppins(color: secondaryText, fontSize: 9.5)),
+                    Text(
+                      title,
+                      style: GoogleFonts.poppins(
+                        color: textColor,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      style: GoogleFonts.poppins(
+                        color: secondaryText,
+                        fontSize: 9.5,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -995,22 +1405,35 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
   }
 
   Widget _emptyLine(String text) => Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(vertical: 18),
-        decoration: BoxDecoration(color: softSurface, borderRadius: BorderRadius.circular(12)),
-        child: Text(text, textAlign: TextAlign.center, style: GoogleFonts.poppins(color: secondaryText, fontSize: 11)),
-      );
+    width: double.infinity,
+    padding: const EdgeInsets.symmetric(vertical: 18),
+    decoration: BoxDecoration(
+      color: softSurface,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Text(
+      text,
+      textAlign: TextAlign.center,
+      style: GoogleFonts.poppins(color: secondaryText, fontSize: 11),
+    ),
+  );
 
   // =========================================================
   // 🎤 SPEAKING PRACTICE (trainer ratings, day + stage wise)
   // =========================================================
   Widget _practiceCard({required bool isWeb}) {
-    final p = Map<String, dynamic>.from((report!['practice'] ?? const {}) as Map);
+    final p = Map<String, dynamic>.from(
+      (report!['practice'] ?? const {}) as Map,
+    );
     final count = (p['count'] as num?)?.toInt() ?? 0;
     final rated = (p['rated'] as num?)?.toInt() ?? 0;
     final avg = (p['averageRating'] as num?)?.toDouble() ?? 0;
-    final byStage = ((p['byStage'] ?? const []) as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
-    final days = ((p['days'] ?? const []) as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    final byStage = ((p['byStage'] ?? const []) as List)
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
+    final days = ((p['days'] ?? const []) as List)
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
 
     return _sectionCard(
       icon: Icons.record_voice_over_rounded,
@@ -1025,14 +1448,25 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(avg > 0 ? avg.toStringAsFixed(1) : '–',
-                        style: GoogleFonts.poppins(color: textColor, fontSize: 18, fontWeight: FontWeight.w800)),
+                    Text(
+                      avg > 0 ? avg.toStringAsFixed(1) : '–',
+                      style: GoogleFonts.poppins(
+                        color: textColor,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                     const SizedBox(width: 4),
                     const Icon(Icons.star_rounded, color: starColor, size: 20),
                   ],
                 ),
-                Text('$count practiced • $rated rated',
-                    style: GoogleFonts.poppins(color: secondaryText, fontSize: 9.5)),
+                Text(
+                  '$count practiced • $rated rated',
+                  style: GoogleFonts.poppins(
+                    color: secondaryText,
+                    fontSize: 9.5,
+                  ),
+                ),
               ],
             ),
       children: count == 0
@@ -1054,18 +1488,35 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('${s['language']} • ${_stageText((s['stage'] ?? '').toString())}',
-                            style: GoogleFonts.poppins(color: textColor, fontSize: 11, fontWeight: FontWeight.w700)),
+                        Text(
+                          '${s['language']} • ${_stageText((s['stage'] ?? '').toString())}',
+                          style: GoogleFonts.poppins(
+                            color: textColor,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                         const SizedBox(height: 2),
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             _stars(a, size: 13),
                             const SizedBox(width: 6),
-                            Text(a > 0 ? a.toStringAsFixed(1) : 'not rated',
-                                style: GoogleFonts.poppins(color: secondaryText, fontSize: 10, fontWeight: FontWeight.w600)),
-                            Text('  •  ${s['count']}×',
-                                style: GoogleFonts.poppins(color: secondaryText, fontSize: 10)),
+                            Text(
+                              a > 0 ? a.toStringAsFixed(1) : 'not rated',
+                              style: GoogleFonts.poppins(
+                                color: secondaryText,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              '  •  ${s['count']}×',
+                              style: GoogleFonts.poppins(
+                                color: secondaryText,
+                                fontSize: 10,
+                              ),
+                            ),
                           ],
                         ),
                       ],
@@ -1074,13 +1525,25 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                 }).toList(),
               ),
               const SizedBox(height: 12),
-              Text('Day by day', style: GoogleFonts.poppins(color: textColor, fontSize: 11.5, fontWeight: FontWeight.w700)),
+              Text(
+                'Day by day',
+                style: GoogleFonts.poppins(
+                  color: textColor,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
               const SizedBox(height: 6),
               ...days.map((d) {
                 final r = (d['rating'] as num?)?.toInt() ?? 0;
-                final tags = ((d['tags'] ?? const []) as List).map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
+                final tags = ((d['tags'] ?? const []) as List)
+                    .map((e) => e.toString())
+                    .where((e) => e.isNotEmpty)
+                    .toList();
                 final note = (d['note'] ?? '').toString();
-                final noteExtra = note.isNotEmpty && note != tags.join(', ') ? note : '';
+                final noteExtra = note.isNotEmpty && note != tags.join(', ')
+                    ? note
+                    : '';
                 return Container(
                   margin: const EdgeInsets.only(bottom: 6),
                   padding: const EdgeInsets.all(10),
@@ -1096,10 +1559,21 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text((d['date'] ?? '').toString(),
-                                style: GoogleFonts.poppins(color: textColor, fontSize: 11, fontWeight: FontWeight.w700)),
-                            Text('${d['language']} • ${_stageText((d['stage'] ?? '').toString())}',
-                                style: GoogleFonts.poppins(color: secondaryText, fontSize: 9.5)),
+                            Text(
+                              (d['date'] ?? '').toString(),
+                              style: GoogleFonts.poppins(
+                                color: textColor,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              '${d['language']} • ${_stageText((d['stage'] ?? '').toString())}',
+                              style: GoogleFonts.poppins(
+                                color: secondaryText,
+                                fontSize: 9.5,
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -1110,35 +1584,66 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                           children: [
                             r > 0
                                 ? _stars(r.toDouble())
-                                : Text('Practiced • not rated',
-                                    style: GoogleFonts.poppins(color: secondaryText, fontSize: 10.5, fontWeight: FontWeight.w600)),
+                                : Text(
+                                    'Practiced • not rated',
+                                    style: GoogleFonts.poppins(
+                                      color: secondaryText,
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
                             if (tags.isNotEmpty) ...[
                               const SizedBox(height: 4),
                               Wrap(
                                 spacing: 4,
                                 runSpacing: 4,
                                 children: tags
-                                    .map((t) => Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                          decoration: BoxDecoration(
-                                              color: teal.withOpacity(.12), borderRadius: BorderRadius.circular(6)),
-                                          child: Text(t,
-                                              style: GoogleFonts.poppins(
-                                                  color: deepNavy, fontSize: 9.5, fontWeight: FontWeight.w600)),
-                                        ))
+                                    .map(
+                                      (t) => Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 7,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: teal.withOpacity(.12),
+                                          borderRadius: BorderRadius.circular(
+                                            6,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          t,
+                                          style: GoogleFonts.poppins(
+                                            color: deepNavy,
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    )
                                     .toList(),
                               ),
                             ],
                             if (noteExtra.isNotEmpty) ...[
                               const SizedBox(height: 3),
-                              Text(noteExtra, style: GoogleFonts.poppins(color: textColor, fontSize: 10)),
+                              Text(
+                                noteExtra,
+                                style: GoogleFonts.poppins(
+                                  color: textColor,
+                                  fontSize: 10,
+                                ),
+                              ),
                             ],
                           ],
                         ),
                       ),
                       if ((d['trainerName'] ?? '').toString().isNotEmpty)
-                        Text('by ${d['trainerName']}',
-                            style: GoogleFonts.poppins(color: secondaryText, fontSize: 9.5)),
+                        Text(
+                          'by ${d['trainerName']}',
+                          style: GoogleFonts.poppins(
+                            color: secondaryText,
+                            fontSize: 9.5,
+                          ),
+                        ),
                     ],
                   ),
                 );
@@ -1152,7 +1657,9 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
   // =========================================================
   Widget _testsCard({required bool isWeb}) {
     final t = Map<String, dynamic>.from((report!['tests'] ?? const {}) as Map);
-    final list = ((t['results'] ?? const []) as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    final list = ((t['results'] ?? const []) as List)
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
     final avg = (t['averagePercentage'] as num?)?.toInt() ?? 0;
 
     return _sectionCard(
@@ -1165,11 +1672,21 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
           : Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text('$avg%',
-                    style: GoogleFonts.poppins(
-                        color: avg >= 50 ? presentColor : absentColor, fontSize: 18, fontWeight: FontWeight.w800)),
-                Text('average • ${list.length} test${list.length == 1 ? '' : 's'}',
-                    style: GoogleFonts.poppins(color: secondaryText, fontSize: 9.5)),
+                Text(
+                  '$avg%',
+                  style: GoogleFonts.poppins(
+                    color: avg >= 50 ? presentColor : absentColor,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(
+                  'average • ${list.length} test${list.length == 1 ? '' : 's'}',
+                  style: GoogleFonts.poppins(
+                    color: secondaryText,
+                    fontSize: 9.5,
+                  ),
+                ),
               ],
             ),
       children: list.isEmpty
@@ -1181,7 +1698,10 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
               return Container(
                 margin: const EdgeInsets.only(bottom: 6),
                 padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(color: softSurface, borderRadius: BorderRadius.circular(12)),
+                decoration: BoxDecoration(
+                  color: softSurface,
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 child: Row(
                   children: [
                     Container(
@@ -1193,9 +1713,22 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                       ),
                       child: Column(
                         children: [
-                          Text('${r['score']}/${r['total']}',
-                              style: GoogleFonts.poppins(color: textColor, fontSize: 12, fontWeight: FontWeight.w800)),
-                          Text('$pct%', style: GoogleFonts.poppins(color: c, fontSize: 10, fontWeight: FontWeight.w800)),
+                          Text(
+                            '${r['score']}/${r['total']}',
+                            style: GoogleFonts.poppins(
+                              color: textColor,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Text(
+                            '$pct%',
+                            style: GoogleFonts.poppins(
+                              color: c,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -1204,20 +1737,50 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('${r['language']} • ${_stageText((r['stage'] ?? '').toString())} test',
-                              style: GoogleFonts.poppins(color: textColor, fontSize: 11.5, fontWeight: FontWeight.w700)),
-                          Text('Taken: ${_dateTime(r['completedAt'])}',
-                              style: GoogleFonts.poppins(color: secondaryText, fontSize: 10)),
-                          Text(published.isEmpty ? 'Uploaded by admin: (older test, date not saved)' : 'Uploaded by admin: $published',
-                              style: GoogleFonts.poppins(color: secondaryText, fontSize: 10)),
+                          Text(
+                            '${r['language']} • ${_stageText((r['stage'] ?? '').toString())} test',
+                            style: GoogleFonts.poppins(
+                              color: textColor,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            'Taken: ${_dateTime(r['completedAt'])}',
+                            style: GoogleFonts.poppins(
+                              color: secondaryText,
+                              fontSize: 10,
+                            ),
+                          ),
+                          Text(
+                            published.isEmpty
+                                ? 'Uploaded by admin: (older test, date not saved)'
+                                : 'Uploaded by admin: $published',
+                            style: GoogleFonts.poppins(
+                              color: secondaryText,
+                              fontSize: 10,
+                            ),
+                          ),
                         ],
                       ),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(color: c.withOpacity(.12), borderRadius: BorderRadius.circular(8)),
-                      child: Text(pct >= 50 ? 'Passed' : 'Below 50%',
-                          style: GoogleFonts.poppins(color: c, fontSize: 9.5, fontWeight: FontWeight.w700)),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.withOpacity(.12),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        pct >= 50 ? 'Passed' : 'Below 50%',
+                        style: GoogleFonts.poppins(
+                          color: c,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -1230,8 +1793,359 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
     return Container(
       margin: const EdgeInsets.only(right: 5),
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(color: c.withOpacity(.12), borderRadius: BorderRadius.circular(6)),
-      child: Text('$v', style: GoogleFonts.poppins(color: c, fontSize: 10, fontWeight: FontWeight.w800)),
+      decoration: BoxDecoration(
+        color: c.withOpacity(.12),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        '$v',
+        style: GoogleFonts.poppins(
+          color: c,
+          fontSize: 10,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+
+  // =========================================================
+  // 🕐 PERMISSIONS & 🌴 LEAVES (same months as above)
+  // =========================================================
+  Widget _permTile(Map<String, dynamic> r) {
+    final leave = r['kind'] == 'leave';
+    final c = leave ? leaveColor : permColor;
+    final min = (r['minutes'] as num?)?.toInt() ?? 0;
+    final stillOut = r['status'] == 'out';
+    final who =
+        (r['createdByRole'] == 'trainer' &&
+            '${r['approvedByName'] ?? ''}'.isNotEmpty)
+        ? 'asked in app • approved by ${r['approvedByName']}'
+        : [r['createdByName'], r['approvedByName'], r['byName']]
+              .map((e) => '${e ?? ''}')
+              .firstWhere((e) => e.isNotEmpty, orElse: () => '');
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: softSurface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: c.withOpacity(.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              leave ? Icons.beach_access_rounded : Icons.more_time_rounded,
+              color: c,
+              size: 18,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  leave
+                      ? '${r['date']} • ${(r['half'] ?? '') == '' ? 'Full day leave' : 'Half day (${r['half']})'}'
+                      : '${r['date']} • ${r['outLabel'] ?? ''} → ${stillOut ? 'still out' : (r['backLabel'] ?? '')}',
+                  style: GoogleFonts.poppins(
+                    color: textColor,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if ('${r['reason'] ?? ''}'.isNotEmpty)
+                  Text(
+                    '${r['reason']}',
+                    style: GoogleFonts.poppins(
+                      color: textColor,
+                      fontSize: 11.5,
+                    ),
+                  ),
+                if (who.isNotEmpty)
+                  Text(
+                    'by $who',
+                    style: GoogleFonts.poppins(
+                      color: secondaryText,
+                      fontSize: 10.5,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: c.withOpacity(.12),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              leave
+                  ? '${r['days'] == 0.5 ? '½' : (r['days'] ?? 1)} day'
+                  : _mins(min),
+              style: GoogleFonts.poppins(
+                color: c,
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _permissionCard({required bool isWeb}) {
+    final t = Map<String, dynamic>.from(perm?['totals'] ?? {});
+    final months = ((perm?['months'] as List?) ?? const [])
+        .whereType<Map>()
+        .toList();
+    final rows = _permRows.reversed.toList(); // newest first
+    final permMin = (t['permissionMinutes'] as num?)?.toInt() ?? 0;
+    final leaveDays = (t['leaveDays'] as num?)?.toDouble() ?? 0;
+    final multi = showYear || isRange;
+    String days(double v) =>
+        v == v.roundToDouble() ? '${v.toInt()}' : v.toStringAsFixed(1);
+
+    Widget tile(IconData icon, String v, String label, Color c) => Expanded(
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: c.withOpacity(.07),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: c, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    v,
+                    style: GoogleFonts.poppins(
+                      color: textColor,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      height: 1.1,
+                    ),
+                  ),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.poppins(
+                      color: secondaryText,
+                      fontSize: 10.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    // 📊 per month: hours out (bar) + leave days
+    Widget monthBars() {
+      final maxMin = months.fold<int>(1, (m, x) {
+        final v = ((x['totals']?['permissionMinutes'] as num?) ?? 0).toInt();
+        return v > m ? v : m;
+      });
+      return Column(
+        children: [
+          for (final m in months)
+            () {
+              final mt = Map<String, dynamic>.from(m['totals'] ?? {});
+              final pm = (mt['permissionMinutes'] as num?)?.toInt() ?? 0;
+              final ld = (mt['leaveDays'] as num?)?.toDouble() ?? 0;
+              final parts = '${m['month']}'.split('-');
+              final mi = int.tryParse(parts.length > 1 ? parts[1] : '') ?? 1;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 44,
+                      child: Text(
+                        monthNames[(mi - 1).clamp(0, 11)].substring(0, 3),
+                        style: GoogleFonts.poppins(
+                          color: textColor,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(5),
+                        child: LinearProgressIndicator(
+                          value: pm / maxMin,
+                          minHeight: 10,
+                          backgroundColor: borderColor.withOpacity(.6),
+                          color: permColor,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    SizedBox(
+                      width: 128,
+                      child: Text(
+                        '${_mins(pm)} • ${mt['permissions'] ?? 0}x${ld > 0 ? ' • ${days(ld)}d leave' : ''}',
+                        textAlign: TextAlign.right,
+                        style: GoogleFonts.poppins(
+                          color: ld > 0 ? leaveColor : textColor,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }(),
+        ],
+      );
+    }
+
+    final shown = showAllPerm ? rows : rows.take(multi ? 5 : 31).toList();
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: cardColor,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: permColor.withOpacity(.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.more_time_rounded,
+                  color: permColor,
+                  size: 19,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Permissions & leaves',
+                      style: GoogleFonts.poppins(
+                        color: textColor,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      showYear
+                          ? 'Year $year'
+                          : (isRange
+                                ? (report?['rangeLabel'] ??
+                                          'Last ${period == '3m' ? 3 : 6} months')
+                                      .toString()
+                                : '${monthNames[month - 1]} $year'),
+                      style: GoogleFonts.poppins(
+                        color: secondaryText,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              tile(
+                Icons.timer_outlined,
+                _mins(permMin),
+                'Hours out',
+                permColor,
+              ),
+              const SizedBox(width: 8),
+              tile(
+                Icons.more_time_rounded,
+                '${t['permissions'] ?? 0}',
+                'Permissions',
+                permColor,
+              ),
+              const SizedBox(width: 8),
+              tile(
+                Icons.beach_access_rounded,
+                days(leaveDays),
+                'Leave days',
+                leaveColor,
+              ),
+            ],
+          ),
+          if (multi && months.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Text(
+              'MONTH BY MONTH',
+              style: GoogleFonts.poppins(
+                color: secondaryText,
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                letterSpacing: .6,
+              ),
+            ),
+            const SizedBox(height: 8),
+            monthBars(),
+          ],
+          const SizedBox(height: 10),
+          Text(
+            multi ? 'LATEST ENTRIES' : 'DAY BY DAY',
+            style: GoogleFonts.poppins(
+              color: secondaryText,
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              letterSpacing: .6,
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (rows.isEmpty)
+            Text(
+              multi
+                  ? 'No permissions or leaves in these months.'
+                  : 'No permissions or leaves this month.',
+              style: GoogleFonts.poppins(color: secondaryText, fontSize: 12),
+            )
+          else ...[
+            ...shown.map(_permTile),
+            if (rows.length > shown.length || (showAllPerm && rows.length > 5))
+              Center(
+                child: TextButton(
+                  onPressed: () => setState(() => showAllPerm = !showAllPerm),
+                  child: Text(
+                    showAllPerm ? 'Show less' : 'Show all ${rows.length}',
+                  ),
+                ),
+              ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -1242,6 +2156,10 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
       _Stat('Partial', '', partialColor, Icons.circle),
       _Stat('Absent', '', absentColor, Icons.circle),
       _Stat('Off day', '', holidayColor, Icons.circle),
+      if (isTrainer && perm != null && !showYear && !isRange) ...[
+        _Stat('Permission', '', permColor, Icons.circle),
+        _Stat('Leave', '', leaveColor, Icons.circle),
+      ],
     ];
     return Wrap(
       spacing: 14,
@@ -1251,9 +2169,23 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
             (it) => Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(width: 10, height: 10, decoration: BoxDecoration(color: it.color, borderRadius: BorderRadius.circular(3))),
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: it.color,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
                 const SizedBox(width: 5),
-                Text(it.label, style: GoogleFonts.poppins(color: secondaryText, fontSize: 10, fontWeight: FontWeight.w600)),
+                Text(
+                  it.label,
+                  style: GoogleFonts.poppins(
+                    color: secondaryText,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ],
             ),
           )

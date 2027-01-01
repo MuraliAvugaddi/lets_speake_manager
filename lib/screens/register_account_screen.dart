@@ -135,11 +135,14 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
     final bool isManager = selectedRole != "teacher";
     // Existing business rule: Hindi is online-only and has no section.
     final bool isClub = !isManager && selectedTrainerType == "club";
-    final String finalMode = (!isManager && (selectedLanguage == "Hindi" || isClub))
+    final bool isOne = !isManager && selectedTrainerType == "one"; // 👤 1:1 trainer
+    final String finalMode = (!isManager && (selectedLanguage == "Hindi" || isClub || isOne))
         ? "online"
         : selectedMode;
     final String finalSection = isClub
         ? "Club"
+        : isOne
+        ? "OneToOne"
         : (!isManager && finalMode == "online" && selectedLanguage == "English")
             ? selectedSection
             : "None";
@@ -496,8 +499,9 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
   Widget _registrationPanel() {
     final isHindi = selectedLanguage == "Hindi";
     final isClub = selectedTrainerType == "club";
+    final isOne = selectedTrainerType == "one"; // 👤 1:1 trainer
     final isEnglishOnline =
-        !isClub && selectedLanguage == "English" && selectedMode == "online";
+        !isClub && !isOne && selectedLanguage == "English" && selectedMode == "online";
 
     return _card(
       child: Column(
@@ -656,17 +660,22 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
           _dropdown(
             label: "Trainer type",
             value: selectedTrainerType,
-            icon: isClub ? Icons.forum_rounded : Icons.co_present_outlined,
-            items: const ["class", "club"],
-            display: (v) => v == "club" ? "Club trainer (speaking club)" : "Class trainer (batch)",
+            icon: isClub ? Icons.forum_rounded : isOne ? Icons.person_pin_rounded : Icons.co_present_outlined,
+            items: const ["class", "club", "one"],
+            display: (v) => v == "club"
+                ? "Club trainer (speaking club)"
+                : v == "one"
+                ? "1:1 trainer (one-by-one)"
+                : "Class trainer (batch)",
             onChanged: (value) {
               if (value == null) return;
               setState(() {
                 selectedTrainerType = value;
                 if (value == "club") {
                   selectedMode = "online";
-                  if (!allStages.take(5).contains(selectedStage)) selectedStage = "stage1";
+                  if (!allStages.take(7).contains(selectedStage)) selectedStage = "stage1";
                 }
+                if (value == "one") selectedMode = "online";
               });
             },
           ),
@@ -690,7 +699,7 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
               });
             },
           ),
-          if (!isHindi && !isClub) ...[
+          if (!isHindi && !isClub && !isOne) ...[
             const SizedBox(height: 9),
             _dropdown(
               label: "Mode",
@@ -709,12 +718,12 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
               },
             ),
           ],
-          const SizedBox(height: 9),
-          _dropdown(
+          if (!isOne) const SizedBox(height: 9),
+          if (!isOne) _dropdown(
             label: "Stage",
             value: selectedStage,
             icon: Icons.layers_outlined,
-            items: isClub ? allStages.take(5).toList() : allStages, // 🗣 clubs: Stage 1–5
+            items: isClub ? allStages.take(7).toList() : allStages, // 🗣 clubs: Stage 1–7
             display: (v) => v.toUpperCase(),
             onChanged: (value) {
               if (value != null) setState(() => selectedStage = value);
@@ -733,7 +742,16 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
               },
             ),
           ],
-          if (isClub)
+          if (isOne)
+            Padding(
+              padding: const EdgeInsets.only(top: 9),
+              child: _info(
+                Icons.person_pin_rounded,
+                "1:1 trainer: always online. Students of any $selectedLanguage stage, one at a time, each at his own time. Give students to this trainer in 'One-by-one classes'.",
+                teal,
+              ),
+            )
+          else if (isClub)
             Padding(
               padding: const EdgeInsets.only(top: 9),
               child: _info(
@@ -979,11 +997,20 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
     String mode = (staff['mode'] ?? 'online').toString().toLowerCase();
     String stage = (staff['teacherStage'] ?? 'stage1').toString();
     String section = (staff['teacherSection'] ?? 'A').toString();
-    String trainerType = section.toLowerCase() == 'club' ? 'club' : 'class';
+    String trainerType = section.toLowerCase() == 'club'
+        ? 'club'
+        : section.toLowerCase() == 'onetoone'
+        ? 'one' // 👤 1:1 trainer
+        : 'class';
     if (!['English', 'Hindi'].contains(language)) language = 'English';
     if (!['online', 'offline'].contains(mode)) mode = 'online';
     if (!allStages.contains(stage)) stage = 'stage1';
     if (!allSections.contains(section) || section == 'None') section = 'A';
+    // 🔁 two shifts (same stage): morning in one mode, afternoon in the other
+    final ts = staff['twoShift'] is Map ? Map<String, dynamic>.from(staff['twoShift']) : <String, dynamic>{};
+    bool twoShift = ts['on'] == true;
+    String twoMorning = ts['morning'] == 'offline' ? 'offline' : 'online';
+    if (twoShift && allSections.contains('${ts['section']}') && ts['section'] != 'None') section = '${ts['section']}';
     bool saving = false;
     bool hidePass = true;
     String? err;
@@ -1025,7 +1052,12 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
       builder: (sheetCtx) => StatefulBuilder(
         builder: (ctx, setSheet) {
           final bool club = trainerType == 'club';
-          final bool showSection = !isManager && !club && language == 'English' && mode == 'online';
+          final bool one = trainerType == 'one'; // 👤 1:1 trainer: online, no stage / stream
+          final bool canTwoShift = !isManager && !club && !one && language == 'English';
+          final bool twoOn = canTwoShift && twoShift;
+          final bool showSection = !isManager && !club && !one && language == 'English' && (mode == 'online' || twoOn);
+          final String twoAfternoon = twoMorning == 'online' ? 'offline' : 'online';
+          String modeName(String m) => m == 'online' ? 'Online ${StreamNames.short(section)}' : 'Offline';
 
           Future<void> save() async {
             final name = nameC.text.trim();
@@ -1045,9 +1077,13 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
                 if (pass.isNotEmpty) 'password': pass,
                 if (!isManager) ...{
                   'language': language,
-                  'mode': (language == 'Hindi' || club) ? 'online' : mode,
+                  'mode': (language == 'Hindi' || club || one) ? 'online' : mode,
                   'teacherStage': stage,
-                  'teacherSection': club ? 'Club' : (showSection ? section : 'None'),
+                  'teacherSection': club ? 'Club' : one ? 'OneToOne' : (showSection ? section : 'None'),
+                  // 🔁 server switches online ↔ offline at 12:00 noon by itself
+                  'twoShift': twoOn
+                      ? {'on': true, 'morning': twoMorning, 'section': section}
+                      : {'on': false},
                 },
               };
               final res = await http
@@ -1139,12 +1175,14 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
                         const SizedBox(height: 14),
                         Text('Trainer type', style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: textColor)),
                         const SizedBox(height: 6),
-                        pills(const ['class', 'club'], trainerType, (e) => e == 'club' ? '🗣 Club trainer' : 'Class trainer',
+                        pills(const ['class', 'club', 'one'], trainerType,
+                            (e) => e == 'club' ? '🗣 Club trainer' : e == 'one' ? '👤 1:1 trainer' : 'Class trainer',
                             (v) => setSheet(() {
                                   trainerType = v;
+                                  if (v == 'one') mode = 'online';
                                   if (v == 'club') {
                                     mode = 'online';
-                                    if (!allStages.take(5).contains(stage)) stage = 'stage1';
+                                    if (!allStages.take(7).contains(stage)) stage = 'stage1';
                                   }
                                 })),
                         const SizedBox(height: 12),
@@ -1154,29 +1192,75 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
                               language = v;
                               if (v == 'Hindi') mode = 'online';
                             })),
-                        if (language == 'English' && !club) ...[
+                        if (canTwoShift) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            decoration: BoxDecoration(
+                              color: twoOn ? navy.withValues(alpha: 0.06) : softSurface,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: twoOn ? navy.withValues(alpha: 0.4) : border),
+                            ),
+                            child: SwitchListTile(
+                              dense: true,
+                              value: twoShift,
+                              activeColor: navy,
+                              title: Text('🔁 Two shifts (online + offline)',
+                                  style: GoogleFonts.poppins(fontSize: 12.5, fontWeight: FontWeight.w800, color: textColor)),
+                              subtitle: Text('Same stage • changes mode by itself at 12:00 noon',
+                                  style: GoogleFonts.poppins(fontSize: 10.5, color: secondaryText)),
+                              onChanged: (v) => setSheet(() => twoShift = v),
+                            ),
+                          ),
+                        ],
+                        if (twoOn) ...[
+                          const SizedBox(height: 12),
+                          Text('🌅 Morning shift (5:30 AM – 12:00 PM)',
+                              style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: textColor)),
+                          const SizedBox(height: 6),
+                          pills(const ['online', 'offline'], twoMorning, (e) => e == 'online' ? 'Online' : 'Offline',
+                              (v) => setSheet(() => twoMorning = v)),
+                        ] else if (language == 'English' && !club && !one) ...[
                           const SizedBox(height: 12),
                           Text('Class type', style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: textColor)),
                           const SizedBox(height: 6),
                           pills(const ['online', 'offline'], mode, (e) => e == 'online' ? 'Online' : 'Offline',
                               (v) => setSheet(() => mode = v)),
                         ],
-                        const SizedBox(height: 12),
-                        Text('Stage', style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: textColor)),
-                        const SizedBox(height: 6),
-                        pills(club ? allStages.take(5).toList() : allStages, stage, (e) => e.replaceAll('stage', 'Stage '),
-                            (v) => setSheet(() => stage = v)),
+                        if (!one) ...[
+                          const SizedBox(height: 12),
+                          Text('Stage', style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: textColor)),
+                          const SizedBox(height: 6),
+                          pills(club ? allStages.take(7).toList() : allStages, stage, (e) => e.replaceAll('stage', 'Stage '),
+                              (v) => setSheet(() => stage = v)),
+                        ],
                         if (showSection) ...[
                           const SizedBox(height: 12),
-                          Text('Stream', style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: textColor)),
+                          Text(twoOn ? 'Online stream (for the online shift)' : 'Stream',
+                              style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: textColor)),
                           const SizedBox(height: 6),
                           pills(allSections.where((e) => e != 'None').toList(), section == 'None' ? 'A' : section, (e) => StreamNames.short(e),
                               (v) => setSheet(() => section = v)),
                         ],
+                        if (twoOn) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(color: softSurface, borderRadius: BorderRadius.circular(12), border: Border.all(color: border)),
+                            child: Text(
+                              '🌅 Morning: ${stage.replaceAll('stage', 'Stage ')} ${modeName(twoMorning)}'
+                              ' — ${twoMorning == 'online' ? 'join class by 5:25 AM' : 'GPS check-in by 5:20 AM'}\n'
+                              '🌇 Afternoon: ${stage.replaceAll('stage', 'Stage ')} ${modeName(twoAfternoon)}'
+                              ' — ${twoAfternoon == 'online' ? 'join class by 3:25 PM' : 'GPS check-in by 3:20 PM'}\n'
+                              'The app switches by itself at 12:00 noon and back at midnight.',
+                              style: GoogleFonts.poppins(fontSize: 11, color: textColor, height: 1.5),
+                            ),
+                          ),
+                        ],
                         if (club) ...[
                           const SizedBox(height: 10),
                           Text(
-                            'Runs the $language Club ${stage.replaceAll('stage', 'Stage ')} (clubs are Stage 1–5). Joins only in club hours.',
+                            'Runs the $language Club ${stage.replaceAll('stage', 'Stage ')} (clubs are Stage 1–7). Joins only in club hours.',
                             style: GoogleFonts.poppins(fontSize: 11, color: secondaryText, height: 1.4),
                           ),
                         ],
@@ -1223,6 +1307,7 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
     final String mode = (staff['mode'] ?? 'online').toString();
     final String stage = (staff['teacherStage'] ?? 'stage1').toString();
     final String section = (staff['teacherSection'] ?? 'None').toString();
+    final bool twoShift = staff['twoShift'] is Map && staff['twoShift']['on'] == true;
 
     final bool isManager = role.toLowerCase() != "teacher"; // manager / accountant / quality
     final Color roleColor = isManager ? teal : blue;
@@ -1290,6 +1375,8 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
                           mode.toLowerCase() == "online" ? teal : warning,
                         ),
                         _badge(stage.toUpperCase(), secondaryText),
+                        if (twoShift) _badge("🔁 2 SHIFTS", navy),
+                        if (section.toLowerCase() == "onetoone") _badge("👤 1:1", navy),
                         if (section.toLowerCase() == "club")
                           _badge("CLUB", success)
                         else if (section.toLowerCase() != "none")

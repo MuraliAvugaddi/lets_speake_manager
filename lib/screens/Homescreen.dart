@@ -48,6 +48,9 @@ import 'package:lets_speake_manager/screens/AdminCourseCompletedScreen.dart'; //
 import 'package:lets_speake_manager/screens/AdminTrainerStudentAttendanceScreen.dart'; // 📉 attendance by trainer
 import 'package:lets_speake_manager/screens/AdminMaterialAccessScreen.dart'; // 📚 open earlier stages' material
 import 'package:lets_speake_manager/screens/AdminMyAttendanceScreen.dart'; // 🗂️ office staff attendance
+import 'package:lets_speake_manager/screens/AdminPermissionsScreen.dart'; // 🕐 trainer permissions + 🌴 leaves
+import 'package:lets_speake_manager/screens/AdminOneToOneScreen.dart'; // 👤 one-by-one classes
+import 'package:lets_speake_manager/screens/AdminAdmissionsScreen.dart'; // 📝 admissions (new people we talked to)
 import 'package:lets_speake_manager/screens/AdminLiveClassesScreen.dart';
 import 'package:lets_speake_manager/Api/admin_live.dart';
 import 'package:lets_speake_manager/Api/admin_badges.dart';
@@ -148,6 +151,33 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
       color: teal,
     ),
 
+    // 📝 admissions: new people we talked to → who joined (per manager, daily / monthly)
+    _AdminModule(
+      index: 32,
+      title: 'Admissions',
+      subtitle: 'New people we talked to • joined?',
+      icon: Icons.how_to_reg_rounded,
+      color: Color(0xFF16A66A),
+    ),
+
+    // 👤 one-by-one classes: 1:1 trainers + their students and times
+    _AdminModule(
+      index: 31,
+      title: 'One-by-one classes',
+      subtitle: '1 trainer + 1 student • online',
+      icon: Icons.person_pin_rounded,
+      color: Color(0xFF1AA6A6),
+    ),
+
+    // 🕐 trainer permissions (hours out) + 🌴 leaves, monthly report
+    _AdminModule(
+      index: 30,
+      title: 'Permissions & Leaves',
+      subtitle: 'Trainer hours out • leave days',
+      icon: Icons.more_time_rounded,
+      color: Color(0xFF7A5AF8),
+    ),
+
     // 🗂️ office staff mark their own attendance (no location)
     _AdminModule(
       index: 28,
@@ -161,7 +191,7 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
     _AdminModule(
       index: 16,
       title: 'Watch Live Classes',
-      subtitle: 'Listen to any class quietly',
+      subtitle: 'Join any class • students see you',
       icon: Icons.headphones_rounded,
       color: Color(0xFF0E6BA8),
     ),
@@ -348,7 +378,7 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
   // ============================================================
 
   static const int pageCount =
-      30; // 29 = Dashboard, 28 = My Attendance, 27 = Material Access, 26 = Attendance by Trainer, 25 = Course Completed, 24 = Trainer Promotions, // 23 = Speaking Clubs, 22 = Staff Accounts, 21 = Student Requests, 20 = Stage Messages, 19 = Study Material, 12 = App Update, 13 = Converted Students, 14 = Trainer Tests, 15 = Dropouts, 16 = Watch Live Classes, 17 = Promote Students, 18 = Hindi Stage Merge
+      33; // 32 = Admissions, 31 = One-by-one classes, 30 = Permissions & Leaves, 29 = Dashboard, 28 = My Attendance, 27 = Material Access, 26 = Attendance by Trainer, 25 = Course Completed, 24 = Trainer Promotions, // 23 = Speaking Clubs, 22 = Staff Accounts, 21 = Student Requests, 20 = Stage Messages, 19 = Study Material, 12 = App Update, 13 = Converted Students, 14 = Trainer Tests, 15 = Dropouts, 16 = Watch Live Classes, 17 = Promote Students, 18 = Hindi Stage Merge
 
   final List<Widget?> _pages = List<Widget?>.filled(pageCount, null);
 
@@ -569,6 +599,18 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
       // 🗂️ office staff attendance
       case 28:
         return const AdminMyAttendanceScreen(embedded: true);
+
+      // 🕐 trainer permissions + 🌴 leaves
+      case 30:
+        return const AdminPermissionsScreen(embedded: true);
+
+      // 👤 one-by-one (1:1) classes
+      case 31:
+        return const AdminOneToOneScreen(embedded: true);
+
+      // 📝 admissions
+      case 32:
+        return const AdminAdmissionsScreen(embedded: true);
 
       default:
         return const SizedBox.shrink();
