@@ -1,7 +1,7 @@
 // =========================================================================
 // STUDENT JOURNEY — everything about one student, from the very first call
 //
-//   header     name • phone • online/offline • current stages • dropout / 1:1
+//   header     name • phone • online/offline • current stages • dropout / 1on1
 //   numbers    stages finished • attendance % • months paid • tests
 //   timeline   (in date order)
 //     Admission talk   who talked, when, education, conversation, English level, later notes
@@ -370,7 +370,7 @@ class _StudentJourneyScreenState extends State<StudentJourneyScreen> {
                       _chip(st, _navy, icon: Icons.play_arrow_rounded),
                     if (s['oneToOne'] is Map)
                       _chip(
-                        '1:1 with ${s['oneToOne']['trainerName']}',
+                        '1on1 with ${s['oneToOne']['trainerName']}',
                         _teal,
                         icon: Icons.person_pin_rounded,
                       ),
@@ -704,7 +704,7 @@ class _StudentJourneyScreenState extends State<StudentJourneyScreen> {
     [
       _txt(
         '${'${s['mode']}' == 'offline' ? 'Offline' : 'Online'} student'
-        '${s['oneToOne'] is Map ? ' • 1:1 with ${s['oneToOne']['trainerName']}' : ''}',
+        '${s['oneToOne'] is Map ? ' • 1on1 with ${s['oneToOne']['trainerName']}' : ''}',
       ),
     ],
   );

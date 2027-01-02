@@ -38,7 +38,7 @@ const Color _red = Color(0xFFE45757);
 const Color _offline = Color(0xFFC68B00);
 const Color _purple = Color(0xFF7B2FF7);
 const Color _club = Color(0xFFE0702A); // 🗣 speaking clubs
-const Color _one = Color(0xFF1AA6A6); // 👤 1:1 classes
+const Color _one = Color(0xFF1AA6A6); // 👤 1on1 classes
 
 /// 🗣 speaking club room (not a normal class)
 bool _isClub(Map r) =>
@@ -49,10 +49,10 @@ String _stageLabel(String s) => s.replaceAll('stage', 'Stage ');
 
 String _title(Map r) {
   if (r['kind'] == 'special') return 'Surendra Sir Special Class';
-  // 👤 "1:1 • Ramesh with Raju • English Stage 2"
+  // 👤 "1on1 • Ramesh with Raju • English Stage 2"
   if (r['kind'] == 'one') {
     return [
-      '1:1 • ${r['studentName'] ?? 'Student'}${'${r['trainerName'] ?? ''}'.isNotEmpty ? ' with ${r['trainerName']}' : ''}',
+      '1on1 • ${r['studentName'] ?? 'Student'}${'${r['trainerName'] ?? ''}'.isNotEmpty ? ' with ${r['trainerName']}' : ''}',
       '${r['language'] ?? ''} ${_stageLabel('${r['stage'] ?? ''}')}'.trim(),
     ].where((e) => e.isNotEmpty).join(' • ');
   }
@@ -122,7 +122,7 @@ Future<bool> _confirmEnd(BuildContext context, String title, int inside) async {
 
 Color _colorOf(Map r) {
   if (r['kind'] == 'special') return _purple;
-  if (r['kind'] == 'one') return const Color(0xFF1AA6A6); // 👤 1:1
+  if (r['kind'] == 'one') return const Color(0xFF1AA6A6); // 👤 1on1
   if (_isClub(r)) return _club;
   if (r['mode'] == 'offline') return _offline;
   return r['language'] == 'Hindi' ? _teal : _blue;
@@ -221,9 +221,10 @@ class _AdminLiveClassesScreenState extends State<AdminLiveClassesScreen>
     String language = 'English';
     String stage = 'stage1';
     String section = 'A';
+    String classMode = 'online'; // 🏫 online stream class | offline class
     String type = 'class'; // class | one | club
-    String? oneId; // 👤 the 1:1 student
-    List<Map<String, dynamic>>? ones; // loaded when "1:1" is picked
+    String? oneId; // 👤 the 1on1 student
+    List<Map<String, dynamic>>? ones; // loaded when "1on1" is picked
     String oneErr = '';
     final ok = await showDialog<bool>(
       context: context,
@@ -283,7 +284,7 @@ class _AdminLiveClassesScreenState extends State<AdminLiveClassesScreen>
                 ),
               ),
             );
-            // 👤 load today's 1:1 students once
+            // 👤 load today's 1on1 students once
             Future<void> loadOnes() async {
               try {
                 final r = await http
@@ -307,11 +308,11 @@ class _AdminLiveClassesScreenState extends State<AdminLiveClassesScreen>
                 list.sort((a, b) => '${a['start']}'.compareTo('${b['start']}'));
                 ones = list;
                 oneErr = list.isEmpty
-                    ? 'No 1:1 students yet. Add them in One-by-one classes.'
+                    ? 'No 1on1 students yet. Add them in One-by-one classes.'
                     : '';
               } catch (_) {
                 ones = [];
-                oneErr = 'Could not load 1:1 students';
+                oneErr = 'Could not load 1on1 students';
               }
               if (ctx.mounted) setD(() {});
             }
@@ -486,7 +487,7 @@ class _AdminLiveClassesScreenState extends State<AdminLiveClassesScreen>
                       child: Row(
                         children: [
                           typeBtn('class', 'Stage class', Icons.groups_rounded),
-                          typeBtn('one', '1:1 class', Icons.person_pin_rounded),
+                          typeBtn('one', '1on1 class', Icons.person_pin_rounded),
                           typeBtn('club', 'Club', Icons.forum_rounded),
                         ],
                       ),
@@ -503,6 +504,18 @@ class _AdminLiveClassesScreenState extends State<AdminLiveClassesScreen>
                         (v) => language = v,
                         minWidth: 90,
                       ),
+                      // 🏫 online (a stream E1–E5) or the offline class
+                      if (type == 'class') ...[
+                        const SizedBox(height: 14),
+                        groupLabel('Class'),
+                        pills(
+                          const ['online', 'offline'],
+                          classMode,
+                          (v) => v == 'online' ? 'Online' : 'Offline',
+                          (v) => classMode = v,
+                          minWidth: 90,
+                        ),
+                      ],
                       const SizedBox(height: 14),
                       groupLabel('Stage'),
                       pills(
@@ -520,7 +533,7 @@ class _AdminLiveClassesScreenState extends State<AdminLiveClassesScreen>
                         (v) => stage = v,
                         minWidth: 44,
                       ),
-                      if (language == 'English' && type == 'class') ...[
+                      if (language == 'English' && type == 'class' && classMode == 'online') ...[
                         const SizedBox(height: 14),
                         groupLabel('Stream'),
                         pills(
@@ -555,7 +568,7 @@ class _AdminLiveClassesScreenState extends State<AdminLiveClassesScreen>
                             Expanded(
                               child: Text(
                                 '$language • ${stage.replaceAll('stage', 'Stage ')}'
-                                '${type == 'club' ? ' • Speaking club' : (language == 'English' ? ' • ${StreamNames.of(section)}' : '')}',
+                                '${type == 'club' ? ' • Speaking club' : classMode == 'offline' ? ' • Offline class' : (language == 'English' ? ' • ${StreamNames.of(section)}' : ' • Online')}',
                                 style: GoogleFonts.poppins(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
@@ -611,7 +624,8 @@ class _AdminLiveClassesScreenState extends State<AdminLiveClassesScreen>
                   : {
                       'language': language,
                       'stage': stage,
-                      if (language == 'English') 'section': section,
+                      'mode': classMode, // 🏫 offline → the room offline students join
+                      if (language == 'English' && classMode == 'online') 'section': section,
                     },
             ),
           )
@@ -635,7 +649,7 @@ class _AdminLiveClassesScreenState extends State<AdminLiveClassesScreen>
         'language': d['language'],
         'stage': d['stage'],
         'section': d['section'] ?? '',
-        'mode': 'online',
+        'mode': d['mode'] ?? 'online',
         'kind': d['kind'] ?? 'class',
         if (d['kind'] == 'one') ...{
           'studentName': d['studentName'],
@@ -844,7 +858,7 @@ class _AdminLiveClassesScreenState extends State<AdminLiveClassesScreen>
                             final ones = _rooms.where(_isOne).length;
                             final classes = _rooms.length - clubs - ones;
                             return '$classes ${classes == 1 ? 'class' : 'classes'}'
-                                '${ones > 0 ? ' + $ones 1:1' : ''}'
+                                '${ones > 0 ? ' + $ones 1on1' : ''}'
                                 '${clubs > 0 ? ' + $clubs ${clubs == 1 ? 'club' : 'clubs'}' : ''} live now';
                           }(),
                           style: GoogleFonts.poppins(
@@ -877,7 +891,7 @@ class _AdminLiveClassesScreenState extends State<AdminLiveClassesScreen>
                     'classes',
                     _navy,
                   ),
-                  _chip('1:1 ${_rooms.where(_isOne).length}', 'one', _one),
+                  _chip('1on1 ${_rooms.where(_isOne).length}', 'one', _one),
                   _chip(
                     'Clubs ${_rooms.where(_isClub).length}',
                     'clubs',
@@ -944,7 +958,7 @@ class _AdminLiveClassesScreenState extends State<AdminLiveClassesScreen>
                 const SizedBox(height: 8),
                 _sectionHead(
                   Icons.person_pin_rounded,
-                  '1:1 classes',
+                  '1on1 classes',
                   list.where(_isOne).length,
                   _one,
                 ),

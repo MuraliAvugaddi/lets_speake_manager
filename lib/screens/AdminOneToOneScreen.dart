@@ -1,7 +1,7 @@
 // =========================================================================
-// 👤 ONE-BY-ONE (1:1) CLASSES — owner / manager
+// 👤 ONE-BY-ONE (1on1) CLASSES — owner / manager
 //
-//   top      : 1:1 trainers • 1:1 students • in class time now • free trainers
+//   top      : 1on1 trainers • 1on1 students • in class time now • free trainers
 //   filter   : 🔎 trainer or student (name / phone) • All / English / Hindi
 //   trainer  : card with a DAY TIMELINE (5 AM – 9 PM) showing his busy slots,
 //              then his students in time order (● now), "+ Add student" on the card
@@ -436,7 +436,7 @@ class _AdminOneToOneScreenState extends State<AdminOneToOneScreen> {
                                                 children: [
                                                   if (offline)
                                                     stageChip(
-                                                      'Offline — 1:1 is online only',
+                                                      'Offline — 1on1 is online only',
                                                       _red,
                                                     ),
                                                   if (!offline && en.isNotEmpty)
@@ -458,7 +458,7 @@ class _AdminOneToOneScreenState extends State<AdminOneToOneScreen> {
                                                     ),
                                                   if (one != null)
                                                     stageChip(
-                                                      '👤 1:1 with ${one['trainerName']} • ${one['slot']}',
+                                                      '👤 1on1 with ${one['trainerName']} • ${one['slot']}',
                                                       _navy,
                                                     ),
                                                 ],
@@ -496,7 +496,7 @@ class _AdminOneToOneScreenState extends State<AdminOneToOneScreen> {
   }) async {
     if (_trainers.isEmpty) {
       return _toast(
-        'First make a 1:1 trainer: Staff Accounts → Trainer type "1:1 trainer"',
+        'First make a 1on1 trainer: Staff Accounts → Trainer type "1on1 trainer"',
         _amber,
       );
     }
@@ -654,7 +654,7 @@ class _AdminOneToOneScreenState extends State<AdminOneToOneScreen> {
                   children: [
                     const SizedBox(height: 8),
                     Text(
-                      '1:1 trainer',
+                      '1on1 trainer',
                       style: GoogleFonts.poppins(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
@@ -786,7 +786,7 @@ class _AdminOneToOneScreenState extends State<AdminOneToOneScreen> {
                     Navigator.pop(ctx, true);
                   },
                   icon: const Icon(Icons.check_rounded, size: 18),
-                  label: Text(current == null ? 'Give 1:1 class' : 'Save'),
+                  label: Text(current == null ? 'Give 1on1 class' : 'Save'),
                 ),
               ],
             );
@@ -840,7 +840,7 @@ class _AdminOneToOneScreenState extends State<AdminOneToOneScreen> {
       builder: (ctx) => AlertDialog(
         backgroundColor: Colors.white,
         title: Text(
-          'Stop 1:1 for ${s['name']}?',
+          'Stop 1on1 for ${s['name']}?',
           style: GoogleFonts.poppins(fontWeight: FontWeight.w700),
         ),
         content: Text(
@@ -850,12 +850,12 @@ class _AdminOneToOneScreenState extends State<AdminOneToOneScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Keep 1:1'),
+            child: const Text('Keep 1on1'),
           ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: _red),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Stop 1:1'),
+            child: const Text('Stop 1on1'),
           ),
         ],
       ),
@@ -938,7 +938,7 @@ class _AdminOneToOneScreenState extends State<AdminOneToOneScreen> {
               onPressed: _busy ? null : () => _add(),
               icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
               label: Text(
-                wide ? 'Add 1:1 student' : 'Add',
+                wide ? 'Add 1on1 student' : 'Add',
                 style: GoogleFonts.poppins(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
@@ -993,8 +993,8 @@ class _AdminOneToOneScreenState extends State<AdminOneToOneScreen> {
                           if (_trainers.isEmpty)
                             _emptyBox(
                               Icons.person_pin_rounded,
-                              'No 1:1 trainers yet',
-                              'Staff Accounts → create or edit a trainer → Trainer type "1:1 trainer".',
+                              'No 1on1 trainers yet',
+                              'Staff Accounts → create or edit a trainer → Trainer type "1on1 trainer".',
                             )
                           else if (list.isEmpty)
                             _emptyBox(
@@ -1126,11 +1126,11 @@ class _AdminOneToOneScreenState extends State<AdminOneToOneScreen> {
     final tiles = [
       tile(
         '${_trainers.length}',
-        '1:1 trainers',
+        '1on1 trainers',
         Icons.person_pin_rounded,
         _navy,
       ),
-      tile('$_total', '1:1 students', Icons.groups_rounded, _teal),
+      tile('$_total', '1on1 students', Icons.groups_rounded, _teal),
       tile(
         '$inSlot',
         'Class time now',
@@ -1437,7 +1437,7 @@ class _AdminOneToOneScreenState extends State<AdminOneToOneScreen> {
                         spacing: 6,
                         runSpacing: 4,
                         children: [
-                          _chip('👤 1:1 • ${t['language']}', langColor),
+                          _chip('👤 1on1 • ${t['language']}', langColor),
                           _chip(_plural(all.length, 'student'), _teal),
                           if (busyMins > 0)
                             _chip('${_len(busyMins)} a day', _navy),
@@ -1486,7 +1486,7 @@ class _AdminOneToOneScreenState extends State<AdminOneToOneScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Free the whole day — tap "Add student" to give him a 1:1 student.',
+                            'Free the whole day — tap "Add student" to give him a 1on1 student.',
                             style: GoogleFonts.poppins(
                               fontSize: 12,
                               color: _text,
@@ -1664,7 +1664,7 @@ class _AdminOneToOneScreenState extends State<AdminOneToOneScreen> {
                                       ),
                                       const SizedBox(width: 8),
                                       Text(
-                                        'Stop 1:1 (back to normal class)',
+                                        'Stop 1on1 (back to normal class)',
                                         style: GoogleFonts.poppins(
                                           fontSize: 13,
                                           color: _red,

@@ -135,7 +135,7 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
     final bool isManager = selectedRole != "teacher";
     // Existing business rule: Hindi is online-only and has no section.
     final bool isClub = !isManager && selectedTrainerType == "club";
-    final bool isOne = !isManager && selectedTrainerType == "one"; // 👤 1:1 trainer
+    final bool isOne = !isManager && selectedTrainerType == "one"; // 👤 1on1 trainer
     final String finalMode = (!isManager && (selectedLanguage == "Hindi" || isClub || isOne))
         ? "online"
         : selectedMode;
@@ -499,7 +499,7 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
   Widget _registrationPanel() {
     final isHindi = selectedLanguage == "Hindi";
     final isClub = selectedTrainerType == "club";
-    final isOne = selectedTrainerType == "one"; // 👤 1:1 trainer
+    final isOne = selectedTrainerType == "one"; // 👤 1on1 trainer
     final isEnglishOnline =
         !isClub && !isOne && selectedLanguage == "English" && selectedMode == "online";
 
@@ -665,7 +665,7 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
             display: (v) => v == "club"
                 ? "Club trainer (speaking club)"
                 : v == "one"
-                ? "1:1 trainer (one-by-one)"
+                ? "1on1 trainer (one-by-one)"
                 : "Class trainer (batch)",
             onChanged: (value) {
               if (value == null) return;
@@ -747,7 +747,7 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
               padding: const EdgeInsets.only(top: 9),
               child: _info(
                 Icons.person_pin_rounded,
-                "1:1 trainer: always online. Students of any $selectedLanguage stage, one at a time, each at his own time. Give students to this trainer in 'One-by-one classes'.",
+                "1on1 trainer: always online. Students of any $selectedLanguage stage, one at a time, each at his own time. Give students to this trainer in 'One-by-one classes'.",
                 teal,
               ),
             )
@@ -1000,7 +1000,7 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
     String trainerType = section.toLowerCase() == 'club'
         ? 'club'
         : section.toLowerCase() == 'onetoone'
-        ? 'one' // 👤 1:1 trainer
+        ? 'one' // 👤 1on1 trainer
         : 'class';
     if (!['English', 'Hindi'].contains(language)) language = 'English';
     if (!['online', 'offline'].contains(mode)) mode = 'online';
@@ -1052,7 +1052,7 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
       builder: (sheetCtx) => StatefulBuilder(
         builder: (ctx, setSheet) {
           final bool club = trainerType == 'club';
-          final bool one = trainerType == 'one'; // 👤 1:1 trainer: online, no stage / stream
+          final bool one = trainerType == 'one'; // 👤 1on1 trainer: online, no stage / stream
           final bool canTwoShift = !isManager && !club && !one && language == 'English';
           final bool twoOn = canTwoShift && twoShift;
           final bool showSection = !isManager && !club && !one && language == 'English' && (mode == 'online' || twoOn);
@@ -1176,7 +1176,7 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
                         Text('Trainer type', style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: textColor)),
                         const SizedBox(height: 6),
                         pills(const ['class', 'club', 'one'], trainerType,
-                            (e) => e == 'club' ? '🗣 Club trainer' : e == 'one' ? '👤 1:1 trainer' : 'Class trainer',
+                            (e) => e == 'club' ? '🗣 Club trainer' : e == 'one' ? '👤 1on1 trainer' : 'Class trainer',
                             (v) => setSheet(() {
                                   trainerType = v;
                                   if (v == 'one') mode = 'online';
@@ -1376,7 +1376,7 @@ class _RegisterAccountScreenState extends State<RegisterAccountScreen> {
                         ),
                         _badge(stage.toUpperCase(), secondaryText),
                         if (twoShift) _badge("🔁 2 SHIFTS", navy),
-                        if (section.toLowerCase() == "onetoone") _badge("👤 1:1", navy),
+                        if (section.toLowerCase() == "onetoone") _badge("👤 1on1", navy),
                         if (section.toLowerCase() == "club")
                           _badge("CLUB", success)
                         else if (section.toLowerCase() != "none")

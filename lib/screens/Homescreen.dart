@@ -170,7 +170,7 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
       color: Color(0xFF16A66A),
     ),
 
-    // 👤 one-by-one classes: 1:1 trainers + their students and times
+    // 👤 one-by-one classes: 1on1 trainers + their students and times
     _AdminModule(
       index: 31,
       title: 'One-by-one classes',
@@ -614,7 +614,7 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
       case 30:
         return const AdminPermissionsScreen(embedded: true);
 
-      // 👤 one-by-one (1:1) classes
+      // 👤 one-by-one (1on1) classes
       case 31:
         return const AdminOneToOneScreen(embedded: true);
 

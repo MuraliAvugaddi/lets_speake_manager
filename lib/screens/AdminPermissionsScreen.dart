@@ -512,7 +512,7 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
                                           if ('${t['teacherSection'] ?? ''}'
                                                   .toLowerCase() ==
                                               'onetoone')
-                                            '1:1',
+                                            '1on1',
                                         ].join(' • '),
                                         style: GoogleFonts.poppins(
                                           fontSize: 11,
