@@ -1,3 +1,4 @@
+import 'package:lets_speake_manager/Api/idem_key.dart'; // 🔁 double click = one action
 import 'dart:async';
 import 'package:lets_speake_manager/Api/admin_badges.dart';
 import 'dart:convert';
@@ -333,7 +334,7 @@ class _AdminFeeVerificationScreenState extends State<AdminFeeVerificationScreen>
     try {
       final response = await http.post(
         Uri.parse(ApiEndpoints.verifyFee),
-        headers: ApiHeaders.json(),
+        headers: {...ApiHeaders.json(), ...IdemKey.header('verify')}, // 🔁 double click = one approval
         body: jsonEncode({
           'userId': userId,
           'status': status,

@@ -51,6 +51,7 @@ import 'package:lets_speake_manager/screens/AdminMyAttendanceScreen.dart'; // �
 import 'package:lets_speake_manager/screens/AdminPermissionsScreen.dart'; // 🕐 trainer permissions + 🌴 leaves
 import 'package:lets_speake_manager/screens/AdminOneToOneScreen.dart'; // 👤 one-by-one classes
 import 'package:lets_speake_manager/screens/AdminAdmissionsScreen.dart'; // 📝 admissions (new people we talked to)
+import 'package:lets_speake_manager/screens/AdminTrafficScreen.dart'; // 🚦 who is online / server load
 import 'package:lets_speake_manager/screens/AdminLiveClassesScreen.dart';
 import 'package:lets_speake_manager/Api/admin_live.dart';
 import 'package:lets_speake_manager/Api/admin_badges.dart';
@@ -125,6 +126,15 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
       subtitle: 'Today at a glance',
       icon: Icons.space_dashboard_rounded,
       color: navy,
+    ),
+
+    // 🚦 traffic: who is online, how many in classes, how busy the server is
+    _AdminModule(
+      index: 33,
+      title: 'Traffic',
+      subtitle: 'Online now • server load',
+      icon: Icons.speed_rounded,
+      color: Color(0xFF7A5AF8),
     ),
 
     _AdminModule(
@@ -378,7 +388,7 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
   // ============================================================
 
   static const int pageCount =
-      33; // 32 = Admissions, 31 = One-by-one classes, 30 = Permissions & Leaves, 29 = Dashboard, 28 = My Attendance, 27 = Material Access, 26 = Attendance by Trainer, 25 = Course Completed, 24 = Trainer Promotions, // 23 = Speaking Clubs, 22 = Staff Accounts, 21 = Student Requests, 20 = Stage Messages, 19 = Study Material, 12 = App Update, 13 = Converted Students, 14 = Trainer Tests, 15 = Dropouts, 16 = Watch Live Classes, 17 = Promote Students, 18 = Hindi Stage Merge
+      34; // 33 = Traffic, 32 = Admissions, 31 = One-by-one classes, 30 = Permissions & Leaves, 29 = Dashboard, 28 = My Attendance, 27 = Material Access, 26 = Attendance by Trainer, 25 = Course Completed, 24 = Trainer Promotions, // 23 = Speaking Clubs, 22 = Staff Accounts, 21 = Student Requests, 20 = Stage Messages, 19 = Study Material, 12 = App Update, 13 = Converted Students, 14 = Trainer Tests, 15 = Dropouts, 16 = Watch Live Classes, 17 = Promote Students, 18 = Hindi Stage Merge
 
   final List<Widget?> _pages = List<Widget?>.filled(pageCount, null);
 
@@ -611,6 +621,10 @@ class _Adime_home_screenState extends State<Adime_home_screen> {
       // 📝 admissions
       case 32:
         return const AdminAdmissionsScreen(embedded: true);
+
+      // 🚦 traffic (online now + server load)
+      case 33:
+        return const AdminTrafficScreen(embedded: true);
 
       default:
         return const SizedBox.shrink();

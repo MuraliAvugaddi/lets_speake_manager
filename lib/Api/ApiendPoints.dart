@@ -1,6 +1,6 @@
 class ApiEndpoints {
-  static const String baseUrl = "https://api.letsspeakglobal.com/api";
- // static const String baseUrl = "http://192.168.1.3:5001/api";
+static const String baseUrl = "https://api.letsspeakglobal.com/api";
+//  static const String baseUrl = "http://172.17.47.33:5001/api";
 
   // Auth Endpoints
   static const String login = "$baseUrl/login";

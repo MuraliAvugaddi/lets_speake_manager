@@ -17,6 +17,7 @@
 //   Uses: /api/admin/admissions (GET, POST), /:id (PUT, DELETE), /:id/note (POST),
 //         /api/admin/admissions/report?month=, /api/admin/admissions/check?phone=
 // =========================================================================
+import 'package:lets_speake_manager/Api/idem_key.dart'; // 🔁 double click = one action
 import 'dart:async';
 import 'dart:convert';
 
@@ -163,7 +164,8 @@ class _AdminAdmissionsScreenState extends State<AdminAdmissionsScreen> {
     setState(() => _busy = true);
     try {
       final uri = Uri.parse('${ApiEndpoints.baseUrl}$path');
-      final h = ApiHeaders.json();
+      // 🔁 a new admission is sent with a one-time key → a double click saves it once
+      final h = {...ApiHeaders.json(), if (method == 'POST' && path == '/admin/admissions') ...IdemKey.header('adm')};
       final r = await (method == 'POST'
               ? http.post(uri, headers: h, body: jsonEncode(body ?? {}))
               : method == 'PUT'
